@@ -108,7 +108,7 @@
 
 <div class="wrap">
   <h1>&#9973; Boat Dodge</h1>
-  <p class="sub">Board your boat at the dock, then drag left and right to sail. Dodge the rocks and sharks, grab the gold! Too slow and the police come: hit Boost to get away. Watch your fuel ⛽ and the storms ⛈️, dig up treasure on islands 🏝️ and finish the daily mission 🏆!</p>
+  <p class="sub">Board your boat at the dock, then drag left and right to sail. Dodge the rocks and sharks, grab the gold! Too slow and the police come: hit Boost to get away. Sometimes a ferry or a cargo ship waits at the dock. Watch your fuel ⛽, dig up treasure on islands 🏝️ and finish the daily mission 🏆!</p>
   <p class="score" id="score">Score: 0</p>
   <p class="level" id="level">Level 1</p>
   <p class="best" id="best">Best: 0</p>
@@ -159,7 +159,6 @@
       { kind: 'treasure', goal: 1, text: 'Find the treasure on an island' },
       { kind: 'fuel', goal: 2, text: 'Fill up at 2 fuel stations' },
       { kind: 'outrun', goal: 1, text: 'Outrun the police boat' },
-      { kind: 'storm', goal: 1, text: 'Sail through a whole storm' },
     ];
     const todayKey = () => {
       const d = new Date();
@@ -310,6 +309,9 @@
     function resetGame() {
       boat.x = W / 2;
       targetX = boat.x;
+      boat.w = shipKind === 'cargo' ? 52 : 38;
+      boat.h = shipKind === 'cargo' ? 88 : 64;
+      cargoDone = false;
       rocks = [];
       coins = [];
       splashes = [];
@@ -347,7 +349,11 @@
 
     // before every trip you go to the ship dock, walk to your boat and board it
     function enterDock() {
-      dock = { stage: 'walk', sx: 44, goal: null, t: 0, off: 0, face: 1, px: 0, py: 0, fromX: 0 };
+      const r = Math.random();
+      dock = { stage: 'walk', sx: 44, goal: null, t: 0, off: 0, face: 1, px: 0, py: 0, fromX: 0, type: r < 0.5 ? 'own' : r < 0.78 ? 'ferry' : 'cargo', loaded: 0 };
+      ferry = null;
+      crane = null;
+      craneOpen = false;
       started = false;
       gameOver = false;
       crashing = false;
@@ -452,12 +458,20 @@
         shopMsg = 'Spend your money on a faster boat!';
         return;
       }
+      if (dock.stage === 'walk' && dock.type !== 'own' && inRect(p, { x: 232, y: 140, w: 148, h: 32 })) {
+        dock.type = 'own';
+        return;
+      }
       if (dock.stage === 'walk') {
         if (dock.sx > 105 && inRect(p, dockBtn)) {
-          dock.stage = 'board';
-          dock.t = 0;
-          dock.fromX = dock.sx;
-          dock.goal = null;
+          if (dock.type === 'ferry') openFerry();
+          else if (dock.type === 'cargo' && dock.loaded < 6) openCrane();
+          else {
+            dock.stage = 'board';
+            dock.t = 0;
+            dock.fromX = dock.sx;
+            dock.goal = null;
+          }
         } else if (p.y < 530) dock.goal = Math.max(24, Math.min(140, p.x));
       } else if (dock.stage === 'rope' && inRect(p, dockBtn)) {
         dock.stage = 'castoff';
@@ -466,6 +480,14 @@
     }
 
     function press(p, id) {
+      if (ferry) {
+        ferryPress(p);
+        return;
+      }
+      if (craneOpen) {
+        cranePress(p);
+        return;
+      }
       if (dock) {
         dockPress(p);
         return;
@@ -557,7 +579,7 @@
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.boost = true;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (dock) dockPress({ x: 280, y: 560 });
+        if (dock && !ferry && !craneOpen) dockPress({ x: 280, y: 560 });
         else if (police && police.state === 'caught') press({ x: 200, y: 350 }, 'key');
         else startOrRestart();
       }
@@ -571,13 +593,1011 @@
     });
 
 
+
+    // a few little sounds (they only play once you have tapped the game)
+    let audioCtx = null;
+    function blip(f1, f2, dur, vol, delay) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const t0 = audioCtx.currentTime + (delay || 0);
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f1, t0);
+        o.frequency.linearRampToValueAtTime(f2, t0 + dur);
+        g.gain.setValueAtTime(vol, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start(t0);
+        o.stop(t0 + dur + 0.02);
+      } catch (e) {}
+    }
+
+    // a car seen from above, pointing up
+    function drawCar(x, y, w, h, color, outline) {
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - h / 2, w, h, 9);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(190, 225, 245, 0.9)';
+      ctx.fillRect(x - w * 0.36, y - h * 0.26, w * 0.72, h * 0.18);
+      ctx.fillRect(x - w * 0.36, y + h * 0.14, w * 0.72, h * 0.14);
+      ctx.fillStyle = '#ffe9a0';
+      ctx.fillRect(x - w * 0.38, y - h * 0.5, w * 0.2, 4);
+      ctx.fillRect(x + w * 0.18, y - h * 0.5, w * 0.2, 4);
+    }
+
+    // ---------- ferries, cargo ships and the crane ----------
+    let ferry = null; // the ferry trip: { scene, ph, t, dest, endAt, ... }
+    let crane = null; // the crane game for a cargo ship
+    let craneOpen = false;
+    let shipKind = 'own'; // 'own' or 'cargo': what you sail
+    let cargoDone = false;
+    const cargoGoal = 25;
+    let ferryMs = 90000;
+    const ferryFare = 20;
+    const ferryDests = [
+      { name: 'Dubai Palm', flag: 'ae', emoji: '\u{1F334}', sky: ['#6fc0f0', '#e9f6ff'], ground: '#e8d6a8', islands: ['Bluewaters Island', 'The World Islands'], fact: 'Palm Jumeirah is a man-made island shaped like a palm tree!' },
+      { name: 'Kuwait', flag: 'kw', emoji: '\u{1F5FC}', sky: ['#7fc4f0', '#fff0d6'], ground: '#e2c58a', islands: ['Failaka Island', 'Bubiyan Island'], fact: 'Kuwait has the famous Kuwait Towers by the sea.' },
+      { name: 'Saudi Arabia', flag: 'sa', emoji: '\u{1F54C}', sky: ['#78bfee', '#fff4d6'], ground: '#e9d9b5', islands: ['Farasan Island', 'Tarut Island'], fact: 'Saudi Arabia is a huge country with desert, mountains and a long coast.' },
+      { name: 'Greece', flag: 'gr', emoji: '\u{1F3DB}\uFE0F', sky: ['#58b9ee', '#e6f7ff'], ground: '#f1dfa7', islands: ['Hydra Island', 'Aegina Island'], fact: 'Greece has white houses, blue domes and sunny islands.' },
+    ];
+    const ferryMenu = [['\u{1F354}', 'Burger', 5], ['\u{1F35F}', 'Fries', 3], ['\u{1F964}', 'Juice', 2], ['\u{1F366}', 'Ice cream', 3]];
+
+    function drawFlag(x, y, w, h, kind) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      if (kind === 'kw') {
+        ctx.fillStyle = '#007a3d';
+        ctx.fillRect(x, y, w, h / 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x, y + h / 3, w, h / 3);
+        ctx.fillStyle = '#ce1126';
+        ctx.fillRect(x, y + (2 * h) / 3, w, h / 3 + 1);
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w * 0.3, y + h / 3);
+        ctx.lineTo(x + w * 0.3, y + (2 * h) / 3);
+        ctx.lineTo(x, y + h);
+        ctx.fill();
+      } else if (kind === 'sa') {
+        ctx.fillStyle = '#165d31';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + w * 0.2, y + h * 0.66, w * 0.6, h * 0.07);
+        for (let k = 0; k < 6; k++) ctx.fillRect(x + w * (0.22 + k * 0.1), y + h * 0.32, w * 0.06, h * 0.16);
+      } else if (kind === 'gr') {
+        ctx.fillStyle = '#0d5eaf';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#ffffff';
+        for (let k = 1; k < 9; k += 2) ctx.fillRect(x, y + (h / 9) * k, w, h / 9);
+        ctx.fillStyle = '#0d5eaf';
+        ctx.fillRect(x, y, w * 0.38, h * 0.56);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + w * 0.15, y, w * 0.08, h * 0.56);
+        ctx.fillRect(x, y + h * 0.24, w * 0.38, h * 0.08);
+      } else {
+        ctx.fillStyle = '#00732f';
+        ctx.fillRect(x, y, w, h / 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x, y + h / 3, w, h / 3);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(x, y + (2 * h) / 3, w, h / 3 + 1);
+        ctx.fillStyle = '#ff0000';
+        ctx.fillRect(x, y, w * 0.25, h);
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+    }
+
+    // a cargo ship seen from above, pointing up (2 x 3 containers on the deck)
+    function drawCargoShape(loaded) {
+      ctx.beginPath();
+      ctx.moveTo(0, -46);
+      ctx.quadraticCurveTo(27, -30, 27, 8);
+      ctx.lineTo(27, 42);
+      ctx.lineTo(-27, 42);
+      ctx.lineTo(-27, 8);
+      ctx.quadraticCurveTo(-27, -30, 0, -46);
+      ctx.closePath();
+      ctx.fillStyle = '#2f4858';
+      ctx.fill();
+      ctx.strokeStyle = '#1b2a33';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#8a97a4';
+      ctx.fillRect(-22, -30, 44, 56);
+      const cols = ['#c0392b', '#2c7fb8', '#e8a317', '#2fa36b', '#8e44ad', '#e67e22'];
+      for (let k = 0; k < 6; k++) {
+        if (k >= loaded) continue;
+        ctx.fillStyle = cols[k];
+        ctx.fillRect(-20 + (k % 2) * 21, -28 + Math.floor(k / 2) * 18, 19, 16);
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-20 + (k % 2) * 21, -28 + Math.floor(k / 2) * 18, 19, 16);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-18, 28, 36, 12);
+      ctx.fillStyle = '#6fb7e8';
+      ctx.fillRect(-14, 30, 28, 4);
+    }
+
+    // the ferry seen from above, pointing up
+    function drawFerryShape() {
+      ctx.beginPath();
+      ctx.moveTo(0, -88);
+      ctx.quadraticCurveTo(44, -62, 44, -10);
+      ctx.lineTo(44, 80);
+      ctx.lineTo(-44, 80);
+      ctx.lineTo(-44, -10);
+      ctx.quadraticCurveTo(-44, -62, 0, -88);
+      ctx.closePath();
+      ctx.fillStyle = '#f4f6f8';
+      ctx.fill();
+      ctx.strokeStyle = '#1b3a6b';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#1b6fd1';
+      ctx.fillRect(-44, -4, 88, 8);
+      ctx.fillStyle = '#cfd6dd';
+      ctx.fillRect(-34, 12, 68, 62);
+      const cc = ['#e63946', '#2a9d8f', '#ffb703', '#6a4c93', '#457b9d', '#f4a261'];
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+        ctx.fillStyle = cc[(r * 4 + c) % cc.length];
+        ctx.fillRect(-30 + c * 16, 16 + r * 19, 12, 16);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-28, -56, 56, 22);
+      ctx.fillStyle = '#6fb7e8';
+      ctx.fillRect(-24, -52, 48, 6);
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.arc(0, -22, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e63946';
+      ctx.fillRect(-11, -24, 22, 4);
+      ctx.fillStyle = '#ff9f43';
+      ctx.fillRect(-42, -24, 6, 14);
+      ctx.fillRect(36, -24, 6, 14);
+      ctx.fillStyle = '#9aa5b1';
+      ctx.fillRect(-26, 80, 52, 10);
+    }
+
+    // ---- the crane: lift the containers onto the ship
+    function openCrane() {
+      if (!crane) {
+        crane = { boxes: [], ph: 'idle', t: 0, tx: 200, hx: 200, hy: 140, held: -1, from: 200, loaded: 0, msg: 'Tap a container to pick it up!', slots: [-1, -1, -1, -1, -1, -1], tgt: null };
+        const cols = ['#c0392b', '#2c7fb8', '#e8a317', '#2fa36b', '#8e44ad', '#e67e22'];
+        for (let k = 0; k < 6; k++) crane.boxes.push({ col: cols[k], stack: k % 2, level: Math.floor(k / 2), state: 'dock', slot: -1 });
+      }
+      craneOpen = true;
+      hold = null;
+      blip(500, 700, 0.12, 0.08);
+    }
+    const stackX = (st) => 50 + st * 72;
+    const boxRect = (b) => ({ x: stackX(b.stack), y: 426 - (b.level + 1) * 34, w: 60, h: 32 });
+    const slotRect = (k) => ({ x: 236 + (k % 3) * 44, y: 392 - Math.floor(k / 3) * 32, w: 40, h: 30 });
+    function topBox(st) {
+      let best = -1;
+      crane.boxes.forEach((b, i) => {
+        if (b.state === 'dock' && b.stack === st && (best < 0 || b.level > crane.boxes[best].level)) best = i;
+      });
+      return best;
+    }
+    function nextSlot(c) {
+      // the lowest free place in a column (columns are slots c, c+3)
+      for (const k of [c, c + 3]) if (crane.slots[k] < 0) return k;
+      return -1;
+    }
+    function updateCrane(step) {
+      const c = crane;
+      c.t += step;
+      const k = Math.min(1, c.t / (c.ph === 'moveA' || c.ph === 'moveB' ? 36 : 24));
+      if (c.ph === 'moveA' || c.ph === 'moveB') {
+        c.hx = c.from + (c.tx - c.from) * k;
+        if (k >= 1) {
+          c.ph = c.ph === 'moveA' ? 'downA' : 'downB';
+          c.t = 0;
+          c.fromY = c.hy;
+        }
+      } else if (c.ph === 'downA' || c.ph === 'downB') {
+        c.hy = c.fromY + (c.ty - c.fromY) * k;
+        if (k >= 1) {
+          if (c.ph === 'downA') c.held = c.pick;
+          else {
+            const b = c.boxes[c.held];
+            b.state = 'ship';
+            b.slot = c.slotK;
+            c.slots[c.slotK] = c.held;
+            c.held = -1;
+            c.loaded++;
+            blip(300, 200, 0.2, 0.1);
+            dock.loaded = c.loaded;
+          }
+          c.ph = c.ph === 'downA' ? 'upA' : 'upB';
+          c.t = 0;
+          c.fromY = c.hy;
+        }
+      } else if (c.ph === 'upA' || c.ph === 'upB') {
+        c.hy = c.fromY + (140 - c.fromY) * k;
+        if (k >= 1) {
+          if (c.ph === 'upA') {
+            c.ph = 'carry';
+            c.msg = 'Now tap a place on the ship!';
+          } else if (c.loaded >= 6) {
+            c.ph = 'done';
+            c.msg = 'All the cargo is loaded! \u{1F389}';
+            [523, 659, 784, 1047].forEach((q, j) => blip(q, q, 0.18, 0.1, j * 0.1));
+          } else {
+            c.ph = 'idle';
+            c.msg = 'Tap the next container!';
+          }
+          c.t = 0;
+        }
+      }
+    }
+    function cranePress(p) {
+      const c = crane;
+      if (inRect(p, { x: 310, y: 14, w: 76, h: 30 })) {
+        craneOpen = false;
+        return;
+      }
+      if (c.ph === 'done') {
+        if (inRect(p, { x: 80, y: 520, w: 240, h: 46 })) {
+          craneOpen = false;
+          dock.loaded = 6;
+          addPoints(20);
+          wallet += 20;
+          saveProgress();
+          say('\u{1F4E6} Cargo loaded! +20 \u{1F4B0} Board the ship and sail!');
+        }
+        return;
+      }
+      if (c.ph === 'idle') {
+        for (let st = 0; st < 2; st++) {
+          const i = topBox(st);
+          if (i < 0) continue;
+          const r = boxRect(c.boxes[i]);
+          if (inRect(p, { x: r.x - 6, y: r.y - 6, w: r.w + 12, h: r.h + 12 })) {
+            c.pick = i;
+            c.from = c.hx;
+            c.tx = r.x + r.w / 2;
+            c.ty = r.y - 6;
+            c.ph = 'moveA';
+            c.t = 0;
+            c.boxes[i].state = 'lifting';
+            c.msg = '';
+            blip(400, 500, 0.1, 0.06);
+            return;
+          }
+        }
+      } else if (c.ph === 'carry') {
+        for (let col = 0; col < 3; col++) {
+          const r0 = slotRect(col);
+          if (inRect(p, { x: r0.x - 4, y: 340, w: r0.w + 8, h: 100 })) {
+            const k = nextSlot(col);
+            if (k < 0) {
+              c.msg = 'That place is full. Try another!';
+              return;
+            }
+            const r = slotRect(k);
+            c.slotK = k;
+            c.from = c.hx;
+            c.tx = r.x + r.w / 2;
+            c.ty = r.y - 8;
+            c.ph = 'moveB';
+            c.t = 0;
+            c.msg = '';
+            return;
+          }
+        }
+      }
+    }
+    function drawCrane() {
+      const c = crane;
+      ctx.fillStyle = '#9fd3ee';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#2b8fc4';
+      ctx.fillRect(210, 420, 190, 180);
+      ctx.fillStyle = '#a8793f';
+      ctx.fillRect(0, 426, 214, 174);
+      ctx.strokeStyle = '#6b4a22';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, 426, 214, 174);
+      // the ship
+      ctx.fillStyle = '#2f4858';
+      ctx.beginPath();
+      ctx.moveTo(224, 420);
+      ctx.lineTo(392, 420);
+      ctx.lineTo(372, 470);
+      ctx.lineTo(244, 470);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#8a97a4';
+      ctx.fillRect(228, 416, 160, 8);
+      for (let k = 0; k < 6; k++) {
+        const r = slotRect(k);
+        if (c.slots[k] < 0) {
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = c.ph === 'carry' ? '#ffe066' : 'rgba(255,255,255,0.5)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(r.x, r.y, r.w, r.h);
+          ctx.setLineDash([]);
+        } else {
+          ctx.fillStyle = c.boxes[c.slots[k]].col;
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(r.x, r.y, r.w, r.h);
+        }
+      }
+      // the stacks on the dock
+      c.boxes.forEach((b) => {
+        if (b.state !== 'dock') return;
+        const r = boxRect(b);
+        ctx.fillStyle = b.col;
+        ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(r.x, r.y, r.w, r.h);
+        for (let q = 1; q < 5; q++) {
+          ctx.beginPath();
+          ctx.moveTo(r.x + (r.w / 5) * q, r.y);
+          ctx.lineTo(r.x + (r.w / 5) * q, r.y + r.h);
+          ctx.stroke();
+        }
+        if (c.ph === 'idle' && topBox(b.stack) === c.boxes.indexOf(b)) {
+          ctx.strokeStyle = '#ffe066';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6);
+        }
+      });
+      // the crane
+      ctx.fillStyle = '#e8a317';
+      ctx.fillRect(20, 96, 10, 340);
+      ctx.fillRect(380, 96, 10, 340);
+      ctx.fillRect(20, 96, 370, 14);
+      ctx.fillStyle = '#c98a10';
+      ctx.fillRect(c.hx - 16, 100, 32, 18);
+      ctx.strokeStyle = '#333333';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(c.hx, 118);
+      ctx.lineTo(c.hx, c.hy);
+      ctx.stroke();
+      ctx.fillStyle = '#333333';
+      ctx.fillRect(c.hx - 8, c.hy, 16, 8);
+      if (c.held >= 0) {
+        ctx.fillStyle = c.boxes[c.held].col;
+        ctx.fillRect(c.hx - 30, c.hy + 8, 60, 32);
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.strokeRect(c.hx - 30, c.hy + 8, 60, 32);
+      } else if (c.ph === 'downA' || c.ph === 'moveA' || c.ph === 'upA') {
+        const b = c.boxes[c.pick];
+        if (c.ph === 'upA') {
+          ctx.fillStyle = b.col;
+          ctx.fillRect(c.hx - 30, c.hy + 8, 60, 32);
+        }
+      }
+      ctx.fillStyle = '#1b4f8a';
+      ctx.fillRect(0, 0, W, 56);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('\u{1F3D7}\uFE0F CRANE', 16, 26);
+      ctx.font = '12px sans-serif';
+      ctx.fillText('Load the cargo: ' + c.loaded + '/6', 16, 46);
+      ctx.beginPath();
+      ctx.roundRect(310, 14, 76, 30, 15);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('\u2693 Dock', 348, 34);
+      ctx.fillStyle = '#1a2a33';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(c.msg, 200, 80);
+      if (c.ph === 'done') {
+        ctx.fillStyle = '#2fbf71';
+        ctx.beginPath();
+        ctx.roundRect(80, 520, 240, 46, 23);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText('\u2705 Done! Back to the dock', 200, 549);
+      }
+    }
+
+    // ---- the ferry trip
+    function openFerry() {
+      ferry = { scene: 'dest', ph: 'idle', t: 0, dest: 0, endAt: 0, pausedAt: 0, stops: 0, stopName: '', carX: 200, carY: 540, slot: -1, toilet: 0, toiletT: 0, msg: '', souv: [], bought: 0, popped: 0 };
+      hold = null;
+      blip(500, 700, 0.12, 0.08);
+    }
+    const ferryFrac = () => (ferry && ferry.endAt ? Math.max(0, Math.min(1, 1 - (ferry.endAt - Date.now()) / ferryMs)) : 0);
+    const ferryLeft = () => (ferry && ferry.endAt ? Math.max(0, Math.ceil((ferry.endAt - Date.now()) / 1000)) : 0);
+    const fCard = (i) => ({ x: 24 + (i % 2) * 182, y: 150 + Math.floor(i / 2) * 140, w: 170, h: 128 });
+    const parkSlot = (k) => ({ x: 120 + k * 80, y: 200 });
+    function ferryScene(name) {
+      ferry.scene = name;
+      ferry.t = 0;
+      ferry.msg = '';
+      blip(600, 800, 0.1, 0.07);
+    }
+    function ferryStop() {
+      ferry.stopName = ferryDests[ferry.dest].islands[ferry.stops];
+      ferry.pausedAt = Date.now();
+      ferry.souv = [0, 1, 2].map((k) => ({ x: 80 + k * 110 + Math.random() * 30, y: 340 + Math.random() * 90, got: false }));
+      ferryScene('island');
+      say('\u{1F3DD}\uFE0F The ferry stops at ' + ferry.stopName + '!');
+      [784, 659, 784].forEach((q, j) => blip(q, q, 0.2, 0.1, j * 0.15));
+    }
+    function updateFerry(step) {
+      const f = ferry;
+      f.t += step;
+      if (f.scene === 'ramp') {
+        if (f.ph === 'driving') {
+          const k = Math.min(1, f.t / 90);
+          f.carY = 540 - 300 * k;
+          if (k >= 1) {
+            f.ph = 'pick';
+            f.msg = 'Tap a parking place!';
+          }
+        } else if (f.ph === 'slotting') {
+          const k = Math.min(1, f.t / 40);
+          const sl = parkSlot(f.slot);
+          f.carX = f.fromX + (sl.x - f.fromX) * k;
+          f.carY = f.fromY + (sl.y + 30 - f.fromY) * k;
+          if (k >= 1) {
+            f.ph = 'parked';
+            f.msg = 'Parked! Handbrake on. \u{1F697}';
+            blip(400, 300, 0.15, 0.08);
+          }
+        }
+      }
+      if (f.scene === 'toilet' && f.toiletT > 0) f.toiletT -= step;
+      if (f.endAt && f.scene !== 'island' && f.scene !== 'arrive') {
+        if (Date.now() >= f.endAt) {
+          f.scene = 'arrive';
+          f.t = 0;
+          const d = ferryDests[f.dest];
+          f.souv = [0, 1, 2].map((k) => ({ x: 70 + k * 130 + Math.random() * 30, y: 360 + Math.random() * 70, got: false }));
+          f.msg = '';
+          [523, 659, 784, 1047].forEach((q, j) => blip(q, q, 0.2, 0.1, j * 0.1));
+          say('\u2693 Welcome to ' + d.name + '!');
+        } else if (f.stops < 2 && ferryFrac() >= (f.stops + 1) / 3) ferryStop();
+      }
+    }
+    function endFerry() {
+      ferry = null;
+      dock.type = 'own';
+      dock.stage = 'walk';
+      dock.sx = 44;
+      dock.t = 0;
+      wallet += 40;
+      addPoints(10);
+      saveProgress();
+      say('\u2693 Back at the Dubai dock! +40 \u{1F4B0}');
+    }
+    function ferryPress(p) {
+      const f = ferry;
+      if (f.scene === 'dest') {
+        if (inRect(p, { x: 310, y: 14, w: 76, h: 30 })) {
+          ferry = null;
+          return;
+        }
+        for (let i = 0; i < 4; i++) {
+          const c = fCard(i);
+          if (inRect(p, c)) {
+            if (wallet < ferryFare) {
+              f.msg = 'You need \u{1F4B0} ' + ferryFare + ' for a ticket.';
+              return;
+            }
+            wallet -= ferryFare;
+            saveProgress();
+            f.dest = i;
+            ferryScene('ramp');
+            f.ph = 'idle';
+            f.carX = 200;
+            f.carY = 540;
+          }
+        }
+      } else if (f.scene === 'ramp') {
+        if (f.ph === 'idle' && inRect(p, { x: 80, y: 540, w: 240, h: 46 })) {
+          f.ph = 'driving';
+          f.t = 0;
+          blip(200, 300, 0.5, 0.05);
+        } else if (f.ph === 'pick') {
+          for (let k = 0; k < 3; k++) {
+            const sl = parkSlot(k);
+            if (inRect(p, { x: sl.x - 36, y: sl.y - 20, w: 72, h: 100 })) {
+              f.slot = k;
+              f.fromX = f.carX;
+              f.fromY = f.carY;
+              f.ph = 'slotting';
+              f.t = 0;
+              return;
+            }
+          }
+        } else if (f.ph === 'parked' && inRect(p, { x: 80, y: 540, w: 240, h: 46 })) {
+          f.endAt = Date.now() + ferryMs;
+          f.stops = 0;
+          ferryScene('hub');
+          say('\u26F4\uFE0F The ferry sails to ' + ferryDests[f.dest].name + '!');
+        }
+      } else if (f.scene === 'hub') {
+        const scenes = ['seat', 'cafe', 'toilet', 'deck'];
+        for (let i = 0; i < 4; i++) {
+          if (inRect(p, fCard(i))) {
+            ferryScene(scenes[i]);
+            f.toilet = 0;
+            f.toiletT = 0;
+            f.popped = 0;
+          }
+        }
+        if (inRect(p, { x: 60, y: 440, w: 280, h: 44 })) ferryScene('car');
+      } else if (f.scene === 'island') {
+        f.souv.forEach((sv) => {
+          if (!sv.got && Math.hypot(p.x - sv.x, p.y - sv.y) < 30) {
+            sv.got = true;
+            addPoints(2);
+            f.msg = 'A shell! \u{1F41A} +2';
+            blip(900, 1400, 0.1, 0.08);
+          }
+        });
+        if (inRect(p, { x: 80, y: 520, w: 240, h: 46 })) {
+          f.endAt += Date.now() - f.pausedAt;
+          f.stops++;
+          ferryScene('hub');
+          say('\u26F4\uFE0F Back on the ferry!');
+        }
+      } else if (f.scene === 'arrive') {
+        f.souv.forEach((sv) => {
+          if (!sv.got && Math.hypot(p.x - sv.x, p.y - sv.y) < 30) {
+            sv.got = true;
+            addPoints(3);
+            f.msg = 'A present! \u{1F381} +3';
+            blip(900, 1400, 0.1, 0.08);
+          }
+        });
+        if (inRect(p, { x: 60, y: 520, w: 280, h: 46 })) endFerry();
+      } else {
+        // the rooms on the ferry
+        if (inRect(p, { x: 310, y: 14, w: 76, h: 30 }) && !(f.scene === 'toilet' && f.toilet > 0)) {
+          ferryScene('hub');
+          return;
+        }
+        if (f.scene === 'seat') {
+          f.msg = ['Ahh, so comfy! \u{1F60C}', 'Look at the waves! \u{1F30A}', 'Zzz... \u{1F634}', 'The ferry rocks gently...'][Math.floor(Math.random() * 4)];
+          blip(500, 450, 0.1, 0.05);
+        } else if (f.scene === 'cafe') {
+          for (let i = 0; i < 4; i++) {
+            if (inRect(p, { x: 24 + (i % 2) * 182, y: 170 + Math.floor(i / 2) * 130, w: 170, h: 118 })) {
+              const it = ferryMenu[i];
+              if (wallet < it[2]) f.msg = 'Not enough coins for the ' + it[1].toLowerCase() + '!';
+              else {
+                wallet -= it[2];
+                f.bought++;
+                if (f.bought <= 6) addPoints(1);
+                f.msg = 'Yum! ' + it[0] + ' ' + it[1] + '!';
+                saveProgress();
+                blip(500 + i * 90, 700, 0.12, 0.08);
+              }
+            }
+          }
+        } else if (f.scene === 'toilet') {
+          if (inRect(p, { x: 80, y: 470, w: 240, h: 46 }) && f.toiletT <= 0) {
+            f.toilet++;
+            f.toiletT = 50;
+            blip(400, 300, 0.2, 0.06);
+            if (f.toilet >= 5) {
+              ferryScene('hub');
+              addPoints(2);
+              say('All clean! \u{1F9FC} +2');
+            }
+          }
+        } else if (f.scene === 'deck') {
+          f.msg = 'Squawk! \u{1F426} The seagulls like you.';
+          if (f.popped < 5) {
+            f.popped++;
+            addPoints(1);
+          }
+          blip(900, 1100, 0.08, 0.06);
+        } else if (f.scene === 'car') {
+          f.msg = 'Beep beep! \u{1F4EF}';
+          blip(500, 500, 0.25, 0.1);
+        }
+      }
+    }
+    function ftitle(title, sub, back) {
+      ctx.fillStyle = '#1b4f8a';
+      ctx.fillRect(0, 0, W, 56);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText(title, 16, 26);
+      ctx.font = '12px sans-serif';
+      ctx.fillText(sub, 16, 46);
+      if (back) {
+        ctx.beginPath();
+        ctx.roundRect(310, 14, 76, 30, 15);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText(back, 348, 34);
+      }
+      ctx.textAlign = 'center';
+    }
+    function fbtn(label, colour, y, on) {
+      ctx.beginPath();
+      ctx.roundRect(80, y, 240, 46, 23);
+      ctx.fillStyle = on === false ? '#9aa5b1' : colour || '#2fbf71';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(label, 200, y + 29);
+    }
+    const fSub = () => {
+      const l = ferryLeft();
+      return '\u26F4\uFE0F To ' + ferryDests[ferry.dest].name + ' \u2022 Arriving in ' + Math.floor(l / 60) + ':' + (l % 60 < 10 ? '0' : '') + (l % 60);
+    };
+    function drawFerry() {
+      ctx.save();
+      ctx.textAlign = 'center';
+      const f = ferry;
+      ({ dest: fdDest, ramp: fdRamp, hub: fdHub, seat: fdSeat, cafe: fdCafe, toilet: fdToilet, deck: fdDeck, car: fdCar, island: fdIsland, arrive: fdArrive })[f.scene]();
+      ctx.restore();
+    }
+    function fdDest() {
+      ctx.fillStyle = '#e8f0e4';
+      ctx.fillRect(0, 0, W, H);
+      ftitle('\u26F4\uFE0F FERRY', 'Ticket: \u{1F4B0} ' + ferryFare + '  (you have ' + Math.floor(wallet) + ')', '\u2693 Dock');
+      ctx.fillStyle = '#1a2a33';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('Where do you want to go?', 200, 100);
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#4a6572';
+      ctx.fillText('Drive your car on, sit down, eat and visit islands on the way', 200, 124);
+      ferryDests.forEach((d, i) => {
+        const c = fCard(i);
+        ctx.beginPath();
+        ctx.roundRect(c.x, c.y, c.w, c.h, 14);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#1b4f8a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        drawFlag(c.x + c.w / 2 - 30, c.y + 12, 60, 40, d.flag);
+        ctx.fillStyle = '#1a2a33';
+        ctx.font = 'bold 15px sans-serif';
+        ctx.fillText(d.name, c.x + c.w / 2, c.y + 76);
+        ctx.font = '26px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(d.emoji, c.x + c.w / 2, c.y + 112);
+      });
+      ctx.fillStyle = '#d62828';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(ferry.msg, 200, 460);
+    }
+    function fdRamp() {
+      const f = ferry;
+      ctx.fillStyle = '#2b8fc4';
+      ctx.fillRect(0, 0, W, H);
+      ftitle('\u{1F697} DRIVE ON THE FERRY', 'Put your car in the car deck', false);
+      // the car deck
+      ctx.fillStyle = '#4a525c';
+      ctx.fillRect(40, 70, 320, 330);
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(40, 70, 320, 330);
+      for (let k = 0; k < 3; k++) {
+        const sl = parkSlot(k);
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = f.ph === 'pick' ? '#ffe066' : 'rgba(255,255,255,0.5)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sl.x - 28, sl.y - 8, 56, 96);
+        ctx.setLineDash([]);
+        if (k !== f.slot) {
+          ctx.fillStyle = ['#2a9d8f', '#ffb703', '#6a4c93'][k];
+          ctx.beginPath();
+          ctx.roundRect(sl.x - 18, sl.y + 2, 36, 70, 8);
+          ctx.fill();
+        }
+      }
+      // the ramp
+      ctx.fillStyle = '#9aa5b1';
+      ctx.beginPath();
+      ctx.moveTo(110, 400);
+      ctx.lineTo(290, 400);
+      ctx.lineTo(320, 600);
+      ctx.lineTo(80, 600);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffd23f';
+      for (let y = 420; y < 600; y += 40) ctx.fillRect(196, y, 8, 20);
+      // your car
+      drawCar(f.carX, f.carY, 36, 62, '#d62828', '#8c1a1a');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(f.msg || (f.ph === 'idle' ? 'Your car is waiting at the ramp' : f.ph === 'driving' ? 'Driving onto the ferry...' : ''), 200, 430);
+      if (f.ph === 'idle') fbtn('Drive onto the ferry \u{1F697}', '#2fbf71', 540);
+      if (f.ph === 'parked') fbtn('Go upstairs \u2B06\uFE0F', '#2fbf71', 540);
+    }
+    function fdHub() {
+      const f = ferry;
+      ctx.fillStyle = '#e9eef4';
+      ctx.fillRect(0, 0, W, H);
+      ftitle('\u26F4\uFE0F ON THE FERRY', fSub(), false);
+      const fr = ferryFrac();
+      drawFlag(24, 70, 36, 24, 'ae');
+      drawFlag(340, 70, 36, 24, ferryDests[f.dest].flag);
+      ctx.fillStyle = 'rgba(0,0,0,0.15)';
+      ctx.beginPath();
+      ctx.roundRect(72, 78, 256, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = '#1b7fd1';
+      ctx.beginPath();
+      ctx.roundRect(72, 78, 256 * fr, 8, 4);
+      ctx.fill();
+      [1 / 3, 2 / 3].forEach((q) => {
+        ctx.font = '16px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText('\u{1F3DD}\uFE0F', 72 + 256 * q, 74);
+      });
+      ctx.font = '20px sans-serif';
+      ctx.fillText('\u26F4\uFE0F', 72 + 256 * fr, 96);
+      ctx.fillStyle = '#3a3a3a';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('What do you want to do?', 200, 134);
+      [['\u{1FA91}', 'Sit down'], ['\u{1F354}', 'Eat'], ['\u{1F6BB}', 'Use the toilet'], ['\u{1F30A}', 'Sit on the deck']].forEach(([e, t], i) => {
+        const c = fCard(i);
+        ctx.beginPath();
+        ctx.roundRect(c.x, c.y, c.w, c.h, 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#1b4f8a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = '46px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(e, c.x + c.w / 2, c.y + 70);
+        ctx.fillStyle = '#1b4f8a';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(t, c.x + c.w / 2, c.y + 106);
+      });
+      ctx.beginPath();
+      ctx.roundRect(60, 440, 280, 44, 22);
+      ctx.fillStyle = '#e08a1e';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('\u{1F697} See your car', 200, 468);
+      ctx.fillStyle = '#6b727b';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('The ferry stops at 2 islands on the way', 200, 520);
+    }
+    function fdSeat() {
+      const f = ferry;
+      ctx.fillStyle = '#d9d2c0';
+      ctx.fillRect(0, 0, W, H);
+      ftitle('\u{1FA91} YOUR SEAT', fSub(), '\u2B05 Back');
+      ctx.fillStyle = '#6fb7e8';
+      ctx.fillRect(40, 80, 320, 150);
+      ctx.fillStyle = '#2b8fc4';
+      ctx.fillRect(40, 170, 320, 60);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      for (let k = 0; k < 6; k++) ctx.fillRect(((k * 70 - frame) % 340 + 340) % 340 + 30, 185 + (k % 3) * 14, 30, 3);
+      ctx.strokeStyle = '#8c8573';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(40, 80, 320, 150);
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+        ctx.beginPath();
+        ctx.roundRect(50 + c * 110, 290 + r * 100, 90, 80, 14);
+        ctx.fillStyle = '#c0485c';
+        ctx.fill();
+      }
+      ctx.font = '48px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('\u{1F9D2}', 95, 320 + Math.sin(frame / 20) * 3);
+      ctx.fillStyle = '#4a3a2a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(f.msg || 'You are sitting down. Tap to relax \u{1F60C}', 200, 270);
+    }
+    function fdCafe() {
+      const f = ferry;
+      ctx.fillStyle = '#f5ead2';
+      ctx.fillRect(0, 0, W, H);
+      ftitle('\u{1F354} FERRY CAFE', fSub(), '\u2B05 Back');
+      ctx.fillStyle = '#1a2a33';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('What would you like? (you have \u{1F4B0} ' + Math.floor(wallet) + ')', 200, 100);
+      ferryMenu.forEach(([e, n, price], i) => {
+        const x = 24 + (i % 2) * 182;
+        const y = 170 + Math.floor(i / 2) * 130;
+        ctx.beginPath();
+        ctx.roundRect(x, y, 170, 118, 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#c9783a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = '44px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(e, x + 85, y + 60);
+        ctx.fillStyle = '#5a3a1a';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(n + '  \u{1F4B0} ' + price, x + 85, y + 100);
+      });
+      ctx.fillStyle = '#5a3a1a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(f.msg || 'Tap food to eat it!', 200, 450);
+    }
+    function fdToilet() {
+      const f = ferry;
+      const step = f.toilet;
+      ctx.fillStyle = '#e9eef2';
+      ctx.fillRect(0, 0, W, H);
+      ftitle('\u{1F6BB} FERRY TOILET', fSub(), step === 0 ? '\u2B05 Back' : false);
+      ctx.fillStyle = '#cfd8e0';
+      ctx.fillRect(40, 90, 320, 330);
+      ctx.font = '90px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('\u{1F6BD}', 200, 300);
+      ctx.font = '40px sans-serif';
+      ctx.fillText(step >= 4 ? '\u{1F9FC}' : '\u{1F6B0}', 90, 180);
+      if (step === 3 && f.toiletT > 0) for (let k = 0; k < 4; k++) ctx.fillText('\u{1F300}', 200 + Math.sin(frame / 4 + k) * 30, 260 + k * 8);
+      if (step === 4) {
+        ctx.font = '30px sans-serif';
+        for (let k = 0; k < 5; k++) ctx.fillText('\u{1FAE7}', 70 + k * 22, 150 - ((frame + k * 12) % 40));
+      }
+      const texts = ['Tap to go in and lock the door', 'Sit down and use the toilet', 'Press the button to flush', 'Wash your hands with soap', 'Dry your hands and go back'];
+      ctx.fillStyle = '#1b4f8a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(texts[Math.min(4, step)], 200, 445);
+      fbtn(['\u{1F6AA} Go in', '\u{1F6BD} Use the toilet', '\u{1F300} Flush', '\u{1F9FC} Wash your hands', '\u2705 Dry and go back'][Math.min(4, step)], '#2fbf71', 470, f.toiletT <= 0);
+    }
+    function fdDeck() {
+      const f = ferry;
+      const fr = ferryFrac();
+      ctx.fillStyle = '#9fd3ee';
+      ctx.fillRect(0, 0, W, 300);
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.arc(320, 120, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2b8fc4';
+      ctx.fillRect(0, 230, W, 140);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2;
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
+        const x = ((c * 80 - frame * (1 + r * 0.3)) % 480 + 480) % 480 - 40;
+        ctx.beginPath();
+        ctx.arc(x, 250 + r * 30, 10, Math.PI * 0.15, Math.PI * 0.85);
+        ctx.stroke();
+      }
+      // a far away island when the ferry is near a stop or the end
+      const near = [1 / 3, 2 / 3, 1].some((q) => Math.abs(fr - q) < 0.1);
+      if (near) {
+        ctx.font = '60px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText('\u{1F3DD}\uFE0F', 300, 240);
+      }
+      ctx.fillStyle = '#a8793f';
+      ctx.fillRect(0, 370, W, 230);
+      ctx.fillStyle = '#6b4a22';
+      ctx.fillRect(0, 366, W, 10);
+      ctx.beginPath();
+      ctx.roundRect(100, 410, 200, 36, 10);
+      ctx.fillStyle = '#8a5f2c';
+      ctx.fill();
+      ctx.font = '44px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('\u{1F9D2}', 200, 412);
+      for (let k = 0; k < 3; k++) {
+        ctx.font = '30px sans-serif';
+        ctx.fillText('\u{1F426}', ((frame * (1.4 + k * 0.5) + k * 150) % 480) - 40, 120 + k * 40 + Math.sin(frame / 10 + k) * 10);
+      }
+      ftitle('\u{1F30A} THE DECK', fSub(), '\u2B05 Back');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(f.msg || 'Sit on the deck and enjoy the sea breeze! Tap the gulls', 200, 500);
+    }
+    function fdCar() {
+      const f = ferry;
+      ctx.fillStyle = '#3a4048';
+      ctx.fillRect(0, 0, W, H);
+      ftitle('\u{1F697} CAR DECK', fSub(), '\u2B05 Back');
+      for (let k = 0; k < 3; k++) {
+        const sl = parkSlot(k);
+        ctx.strokeStyle = '#ffd23f';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sl.x - 28, 180, 56, 120);
+        if (k === Math.max(0, f.slot)) drawCar(sl.x, 240, 36, 62, '#d62828', '#8c1a1a');
+        else drawCar(sl.x, 240, 36, 62, ['#2a9d8f', '#ffb703', '#6a4c93'][k], '#222222');
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('Your red car is safe and sound!', 200, 340);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillText(f.msg || 'Tap to honk the horn \u{1F4EF}', 200, 380);
+    }
+    function fdIsland() {
+      const f = ferry;
+      ctx.fillStyle = '#9fd3ee';
+      ctx.fillRect(0, 0, W, 240);
+      ctx.fillStyle = '#2b8fc4';
+      ctx.fillRect(0, 200, W, 60);
+      ctx.fillStyle = '#f1dfa7';
+      ctx.fillRect(0, 260, W, 340);
+      ctx.font = '60px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('\u{1F334}', 60, 280);
+      ctx.fillText('\u{1F334}', 330, 290);
+      ctx.fillText('\u{1F3DD}\uFE0F', 200, 200);
+      ftitle('\u{1F3DD}\uFE0F ' + f.stopName.toUpperCase(), 'The ferry has stopped. Find the shells!', false);
+      f.souv.forEach((sv) => {
+        if (sv.got) return;
+        ctx.font = '34px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText('\u{1F41A}', sv.x, sv.y + Math.sin(frame / 14 + sv.x) * 4);
+      });
+      ctx.fillStyle = '#4a3a2a';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(f.msg || 'Tap the 3 shells on the sand', 200, 500);
+      fbtn('\u26F4\uFE0F Back on the ferry', '#1b4f8a', 520);
+    }
+    function fdArrive() {
+      const f = ferry;
+      const d = ferryDests[f.dest];
+      const sky = ctx.createLinearGradient(0, 0, 0, 400);
+      sky.addColorStop(0, d.sky[0]);
+      sky.addColorStop(1, d.sky[1]);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, 400);
+      ctx.fillStyle = d.ground;
+      ctx.fillRect(0, 400, W, 200);
+      ftitle('\u2693 ' + d.name.toUpperCase(), 'You arrived by ferry!', false);
+      drawFlag(330, 12, 44, 30, d.flag);
+      ctx.beginPath();
+      ctx.roundRect(20, 66, 360, 40, 12);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fill();
+      ctx.fillStyle = '#1b4f8a';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(d.fact, 200, 91);
+      ctx.font = '120px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(d.emoji, 200, 270 + Math.sin(frame / 40) * 3);
+      f.souv.forEach((sv) => {
+        if (sv.got) return;
+        ctx.font = '34px sans-serif';
+        ctx.fillText('\u{1F381}', sv.x, sv.y + Math.sin(frame / 14 + sv.x) * 5);
+      });
+      ctx.fillStyle = '#2b2230';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(f.msg || 'Find the 3 presents on the ground!', 200, 490);
+      fbtn('\u2693 Sail back to the Dubai dock', '#1b4f8a', 520);
+    }
+
     function updateStorm(step) {
       const st = storm;
       if (st.flash > 0) st.flash -= step;
       if (st.state === 'none') {
         st.k = 0;
-        if (level >= 2) st.next -= step;
-        if (st.next <= 0) {
+        if (false) {
           st.state = 'warn';
           st.t = 0;
           say('⛈️ A storm is coming! Big waves ahead!');
@@ -736,6 +1756,7 @@
         dock.off += 3.4 * step;
         scrollY = (scrollY + 3.4 * step) % 120;
         if (dock.off > 280) {
+          shipKind = dock.type === 'cargo' && dock.loaded >= 6 ? 'cargo' : 'own';
           dock = null;
           resetGame();
         }
@@ -753,7 +1774,9 @@
       splashes = splashes.filter((s) => s.age < 40);
 
       if (dock) {
-        updateDock(step);
+        if (ferry) updateFerry(step);
+        else if (craneOpen) updateCrane(step);
+        else updateDock(step);
         scrollY = (scrollY + 2 * step) % 120;
         return;
       }
@@ -786,7 +1809,7 @@
         if (boostHeld() && boostEnergy > 0 && fuel > 0) {
           boosting = true;
           boostEnergy = Math.max(0, boostEnergy - 1.0 * step);
-          mult = boats[curBoat].boost;
+          mult = shipKind === 'cargo' ? 1.3 : boats[curBoat].boost;
         } else {
           boosting = false;
           boostEnergy = Math.min(100, boostEnergy + 0.5 * step);
@@ -813,7 +1836,7 @@
       if (keys.left) targetX -= keySpeed * step;
       if (keys.right) targetX += keySpeed * step;
       targetX = Math.max(boat.w / 2, Math.min(W - boat.w / 2, targetX));
-      boat.x += (targetX - boat.x) * (1 - Math.pow(1 - boats[curBoat].follow, step));
+      boat.x += (targetX - boat.x) * (1 - Math.pow(1 - (shipKind === 'cargo' ? 0.2 : boats[curBoat].follow), step));
 
       rocks.forEach((o) => {
         o.y += dist;
@@ -833,6 +1856,12 @@
           o.passed = true;
           missionEvent('dodge');
           score++;
+          if (shipKind === 'cargo' && !cargoDone && score >= cargoGoal) {
+            cargoDone = true;
+            wallet += 80;
+            saveProgress();
+            say('\u{1F4E6} Cargo delivered to the port! +80 \u{1F4B0}');
+          }
           scoreEl.textContent = 'Score: ' + score;
           const newLevel = levelFor(score);
           if (newLevel > level) {
@@ -885,7 +1914,7 @@
         else slowTimer = Math.max(0, slowTimer - step * 0.5);
         if (slowTimer > 120 && policeCool <= 0) spawnPolice();
       } else {
-        const rate = 0.55 + (crawling ? 0.6 : 0) - (boosting ? (3.2 * (boats[curBoat].boost - 1)) / 0.6 : 0);
+        const rate = 0.55 + (crawling ? 0.6 : 0) - (boosting ? (3.2 * ((shipKind === 'cargo' ? 1.3 : boats[curBoat].boost) - 1)) / 0.6 : 0);
         police.g -= rate * step;
         police.x += (boat.x - police.x) * 0.04 * step;
         police.flash += step;
@@ -1437,7 +2466,13 @@
       ctx.translate(x, y);
       ctx.rotate(angle);
 
-      drawBoatShape(curBoat, boosting);
+      if (dock && dock.type === 'ferry') {
+        ctx.restore();
+        return;
+      }
+      if (dock && dock.type === 'cargo') drawCargoShape(dock.loaded);
+      else if (!dock && shipKind === 'cargo') drawCargoShape(6);
+      else drawBoatShape(curBoat, boosting);
 
       ctx.restore();
     }
@@ -1516,6 +2551,17 @@
       ctx.font = '14px sans-serif';
       ctx.fillStyle = '#ffffff';
       ctx.fillText('\u26FD', 14, 66);
+      if (shipKind === 'cargo' && !cargoDone) {
+        ctx.fillStyle = 'rgba(10, 25, 35, 0.65)';
+        ctx.beginPath();
+        ctx.roundRect(W - 122, 10, 112, 32, 16);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText('\u{1F4E6} ' + Math.min(score, cargoGoal) + '/' + cargoGoal, W - 20, 31);
+        ctx.textAlign = 'left';
+      }
       const mi = missionPool[mission.idx];
       if (shield > 0 || !mission.done) {
         ctx.fillStyle = 'rgba(10, 25, 35, 0.65)';
@@ -1680,6 +2726,26 @@
       ctx.fillStyle = '#ffe9b0';
       ctx.font = 'bold 12px sans-serif';
       ctx.fillText('\u2693 SHIP DOCK', 314, 435);
+      if (d.type === 'ferry') {
+        ctx.save();
+        ctx.translate(200, 405);
+        drawFerryShape();
+        ctx.restore();
+      }
+      if (d.type === 'cargo') {
+        // a big crane on the right
+        ctx.fillStyle = '#e8a317';
+        ctx.fillRect(344, 380, 10, 70);
+        ctx.fillRect(250, 376, 104, 10);
+        ctx.fillStyle = '#c98a10';
+        ctx.fillRect(330, 420, 40, 26);
+        ctx.strokeStyle = '#333333';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(262, 386);
+        ctx.lineTo(262, 430);
+        ctx.stroke();
+      }
       // bollards, the rope and the gangplank
       [[150, 470], [150, 520], [250, 470]].forEach(([x, y]) => {
         ctx.fillStyle = '#3a3f45';
@@ -1745,8 +2811,9 @@
         ctx.fillRect(60, 118, (W - 120) * (mission.progress / m.goal), 7);
       }
       if (d.stage === 'walk') {
-        msg = d.sx > 105 ? 'You are at the boat! Climb aboard \u26F5' : 'Walk to your boat \u{1F449} or visit the Harbor shop \u{1F3EA}';
-        if (d.sx > 105) label = 'Board the boat ⛵';
+        const nm = d.type === 'ferry' ? 'A ferry is waiting! \u26F4\uFE0F' : d.type === 'cargo' ? (d.loaded < 6 ? 'A cargo ship needs loading! \u{1F4E6}' : 'The cargo is loaded! \u{1F4E6}') : '';
+        msg = d.sx > 105 ? (nm || 'You are at the boat! Climb aboard \u26F5') : nm || 'Walk to your boat \u{1F449} or visit the Harbor shop \u{1F3EA}';
+        if (d.sx > 105) label = d.type === 'ferry' ? 'Board the ferry \u26F4\uFE0F' : d.type === 'cargo' ? (d.loaded < 6 ? 'Climb into the crane \u{1F3D7}\uFE0F' : 'Board the cargo ship \u{1F4E6}') : 'Board the boat \u26F5';
       } else if (d.stage === 'board') msg = 'Climbing aboard...';
       else if (d.stage === 'rope') {
         msg = 'You are on board! Untie the rope.';
@@ -1760,6 +2827,15 @@
       ctx.font = 'bold 14px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(msg, W / 2, 44);
+      if (d.stage === 'walk' && d.type !== 'own') {
+        ctx.fillStyle = '#e08a1e';
+        ctx.beginPath();
+        ctx.roundRect(232, 140, 148, 32, 16);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText('\u{1F500} Use my own boat', 306, 161);
+      }
       if (d.stage === 'walk') {
         ctx.fillStyle = '#1b6fd1';
         ctx.beginPath();
@@ -1815,6 +2891,8 @@
       else if (started && !gameOver) drawHud();
       if (police && police.state === 'caught') drawFinePanel();
       if (shopOpen) drawShop();
+      if (craneOpen) drawCrane();
+      if (ferry) drawFerry();
 
       if (levelFlash > 0 && started && !gameOver) {
         const alpha = Math.min(1, levelFlash / 20);
