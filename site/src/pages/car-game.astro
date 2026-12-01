@@ -580,6 +580,7 @@
       { name: 'Al Farooq Mosque', ar: 'مسجد الفاروق', colour: '#2a7f9e', kind: 'mosque' },
       { name: 'Al Noor Mosque', ar: 'مسجد النور', colour: '#8a5fb0', kind: 'mosque' },
     ];
+    const ferryDest = { name: 'Dubai Ferry Dock', ar: 'ميناء العبارات', colour: '#0e7490', kind: 'ferry', short: 'Ferry' };
     const airportDest = { name: 'Dubai International Airport', ar: 'مطار دبي الدولي', colour: '#1b4f8a', kind: 'airport', short: 'Airport' };
     // the countries you can fly to for a holiday (international flights)
     const airportCountries = [
@@ -899,10 +900,10 @@
     let levelFadeTo = 0;
     let lotKind = 'home';
     // the car park has levels 1 to 11 and an outdoor level on the top (homes have 3 and outdoor)
-    const topLevel = () => (lotKind === 'home' ? 12 : lotKind === 'beach' || lotKind === 'metro' ? 1 : lotKind === 'mosque' ? (dest.indoor ? 5 : 1) : lotKind === 'office' || lotKind === 'airport' ? 1 : 10);
+    const topLevel = () => (lotKind === 'home' ? 12 : lotKind === 'beach' || lotKind === 'metro' ? 1 : lotKind === 'mosque' ? (dest.indoor ? 5 : 1) : lotKind === 'office' || lotKind === 'airport' ? 1 : lotKind === 'ferry' ? 2 : 10);
     const indoorMosque = () => lotKind === 'mosque' && !!dest.indoor;
-    const levelName = (l) => (lotKind === 'beach' ? 'Beach car park' : lotKind === 'metro' ? 'Park & Ride' : lotKind === 'mosque' && !dest.indoor ? 'Mosque car park' : lotKind === 'office' ? 'Office car park' : lotKind === 'airport' ? 'Airport car park' : l === topLevel() && !indoorMosque() ? 'Level ' + l + ' \u2022 Outdoor' : 'Level ' + l);
-    const lotOutdoor = () => lotLevel === topLevel() && !indoorMosque();
+    const levelName = (l) => (lotKind === 'beach' ? 'Beach car park' : lotKind === 'metro' ? 'Park & Ride' : lotKind === 'mosque' && !dest.indoor ? 'Mosque car park' : lotKind === 'office' ? 'Office car park' : lotKind === 'airport' ? 'Airport car park' : lotKind === 'ferry' ? 'Car deck ' + l : l === topLevel() && !indoorMosque() ? 'Level ' + l + ' \u2022 Outdoor' : 'Level ' + l);
+    const lotOutdoor = () => lotLevel === topLevel() && !indoorMosque() && lotKind !== 'ferry';
     let parked = false;
     let parkedT = 0;
     let lotCars = [];
@@ -1202,7 +1203,7 @@
           // the lift doors: choose where to go
           me.y = 192;
           hold = null;
-          openLift(lotKind === 'home' ? 'home' : 'mall', { type: 'level', val: lotLevel });
+          openLift(lotKind === 'home' ? 'home' : lotKind === 'ferry' ? 'ferry' : 'mall', { type: 'level', val: lotLevel });
         }
       }
     }
@@ -4655,7 +4656,7 @@
     let havePart = false;
     const repair = { seq: [], i: 0, msg: '', done: false, spark: 0 };
     const repairTools = [['\u{1F527}', 'Wrench'], ['\u{1F50B}', 'Battery'], ['\u{1F6DE}', 'Tyre'], ['\u{1F6E2}️', 'Oil can'], ['\u{1F526}', 'Torch'], ['\u{1FA9B}', 'Screwdriver']];
-    const kindEmoji = (d) => (d.kind === 'beach' ? '\u{1F3D6}️' : d.kind === 'metro' ? '\u{1F687}' : d.kind === 'mosque' ? '\u{1F54C}' : d.kind === 'office' ? '\u{1F3E2}' : d.kind === 'airport' ? '\u2708\uFE0F' : '\u{1F6CD}️');
+    const kindEmoji = (d) => (d.kind === 'beach' ? '\u{1F3D6}️' : d.kind === 'metro' ? '\u{1F687}' : d.kind === 'mosque' ? '\u{1F54C}' : d.kind === 'office' ? '\u{1F3E2}' : d.kind === 'ferry' ? '\u26F4\uFE0F' : d.kind === 'airport' ? '\u2708\uFE0F' : '\u{1F6CD}️');
 
     function enterGround(fromTaxi) {
       phase = 'ground';
@@ -4682,7 +4683,7 @@
       hold = null;
       blip(700, 700, 0.08, 0.08);
     }
-    const taxiCell = (i) => ({ x: 30, y: 118 + i * 56, w: 340, h: 50 });
+    const taxiCell = (i) => ({ x: 30, y: 112 + i * 49, w: 340, h: 44 });
     function taxiPress(p) {
       if (p.x > 120 && p.x < 280 && p.y > 462 && p.y < 504) {
         taxiOpen = false;
@@ -4732,7 +4733,7 @@
         ctx.fillText(kindEmoji(d) + ' ' + d.name, c.x + 26, c.y + 24);
         ctx.fillStyle = '#6b727b';
         ctx.font = '12px sans-serif';
-        ctx.fillText(d.sub || (d.kind === 'mall' ? 'Shopping mall' : d.kind === 'beach' ? 'Beach' : d.kind === 'mosque' ? 'Mosque' : d.kind === 'office' ? 'Your office' : d.kind === 'airport' ? 'Fly abroad' : 'Metro'), c.x + 26, c.y + 43);
+        ctx.fillText(d.sub || (d.kind === 'mall' ? 'Shopping mall' : d.kind === 'beach' ? 'Beach' : d.kind === 'mosque' ? 'Mosque' : d.kind === 'office' ? 'Your office' : d.kind === 'ferry' ? 'Ferry to the islands' : d.kind === 'airport' ? 'Fly abroad' : 'Metro'), c.x + 26, c.y + 43);
         ctx.fillStyle = '#f2b705';
         ctx.font = 'bold 20px sans-serif';
         ctx.textAlign = 'right';
@@ -4792,6 +4793,7 @@
       else if (d.kind === 'beach') enterBeach();
       else if (d.kind === 'office') enterOffice();
       else if (d.kind === 'airport') enterAirport(false);
+      else if (d.kind === 'ferry') enterFerryDeck(true);
       else enterMosque();
       say('Your taxi dropped you at ' + dest.name + ' \u{1F695} Enjoy!', 220);
     }
@@ -7343,7 +7345,7 @@
 
     // ---------- abroad: land, collect your bag, rent a car or take the bus, find a hotel, come back ----------
     let abOpen = null; // 'bags' | 'map' | 'place' | 'hotel' | 'rental' | 'bus'
-    const ab = { i: 0, loc: 'airport', car: false, hotelDone: false, visited: {}, t: 0, bagGot: false, msg: '', place: null, target: null, souv: [], photo: false, hStage: 'desk', food: 0, rentalPick: -1 };
+    const ab = { i: 0, loc: 'airport', car: false, hotelDone: false, island: false, rented: false, visited: {}, t: 0, bagGot: false, msg: '', place: null, target: null, souv: [], photo: false, hStage: 'desk', food: 0, rentalPick: -1 };
     const abPlaces = [
       [
         { id: 'towers', name: 'Kuwait Towers', emoji: '🗼', sky: ['#6fc0f0', '#e9f6ff'], ground: '#e8d6a8', col: '#2ba3c7', fact: 'The Kuwait Towers stand by the sea. One ball holds water!' },
@@ -7370,6 +7372,38 @@
         { id: 'airport', name: 'Athens Airport', emoji: '✈️', col: '#1b4f8a' },
       ],
     ];
+    // the islands of the ferry (they use the same map and places as the countries)
+    airportCountries.push(
+      { name: 'Palm Jumeirah', ar: 'نخلة جميرا', city: 'Dubai', flag: 'ae', gate: '-', fact: 'Palm Jumeirah is an island shaped like a palm tree.' },
+      { name: 'Failaka Island', ar: 'جزيرة فيلكا', city: 'Kuwait', flag: 'kw', gate: '-', fact: 'Failaka is a small island with old houses and ancient ruins.' },
+      { name: 'Aegina Island', ar: 'أيجينا', city: 'Greece', flag: 'gr', gate: '-', fact: 'Aegina is a Greek island famous for its pistachios.' }
+    );
+    abPlaces.push(
+      [
+        { id: 'atlantis', name: 'Atlantis Hotel', emoji: '\u{1F3E8}', sky: ['#6fc0f0', '#e9f6ff'], ground: '#e8d6a8', col: '#d6457d', fact: 'A giant pink hotel at the top of the palm!' },
+        { id: 'boardwalk', name: 'Palm Boardwalk', emoji: '\u{1F334}', sky: ['#7fc4f0', '#fff0d6'], ground: '#e2c58a', col: '#2fa36b', fact: 'A long path by the sea with palm trees all along.' },
+        { id: 'palmbeach', name: 'Palm Beach', emoji: '\u{1F3D6}\uFE0F', sky: ['#58b9ee', '#e6f7ff'], ground: '#f1dfa7', col: '#00a6c8', fact: 'A sunny beach with soft sand and blue water.' },
+        { id: 'viewpoint', name: 'Skyline Viewpoint', emoji: '\u{1F307}', sky: ['#f6a65e', '#ffe0b0'], ground: '#cfc3a8', col: '#e0702d', fact: 'From here you can see all of the Dubai skyline.' },
+        { id: 'monorail', name: 'Monorail Station', emoji: '\u{1F69D}', sky: ['#78c0ee', '#fff4d6'], ground: '#d9d2c0', col: '#3b82c4', fact: 'A little train that goes along the palm.' },
+        { id: 'airport', name: 'Ferry Port', emoji: '\u26F4\uFE0F', col: '#0e7490' },
+      ],
+      [
+        { id: 'village', name: 'Old Village', emoji: '\u{1F3DA}\uFE0F', sky: ['#78c0ee', '#fff4d6'], ground: '#e2c58a', col: '#c9783a', fact: 'Failaka has old houses that stand empty by the sea.' },
+        { id: 'ruins', name: 'Ancient Ruins', emoji: '\u{1F3FA}', sky: ['#7fc4f0', '#fff0d6'], ground: '#d9b97a', col: '#8e5bd0', fact: 'People lived here more than 2000 years ago!' },
+        { id: 'fbeach', name: 'Failaka Beach', emoji: '\u{1F3D6}\uFE0F', sky: ['#58b9ee', '#e6f7ff'], ground: '#f1dfa7', col: '#00a6c8', fact: 'The water here is very clear and warm.' },
+        { id: 'lighthouse', name: 'Lighthouse', emoji: '\u{1F5FC}', sky: ['#9fc4e8', '#fff0d6'], ground: '#cbd2d8', col: '#c0392b', fact: 'A lighthouse shows boats the way at night.' },
+        { id: 'ferrymuseum', name: 'Sea Museum', emoji: '\u{1F6A2}', sky: ['#78c0ee', '#fff4d6'], ground: '#e9dcc0', col: '#2fa36b', fact: 'Old boats and fishing nets from long ago.' },
+        { id: 'airport', name: 'Ferry Port', emoji: '\u26F4\uFE0F', col: '#0e7490' },
+      ],
+      [
+        { id: 'aphaia', name: 'Temple of Aphaia', emoji: '\u{1F3DB}\uFE0F', sky: ['#6fc0f0', '#eaf7ff'], ground: '#d9cdb0', col: '#3b82c4', fact: 'A temple on a hill that is over 2500 years old.' },
+        { id: 'pistachio', name: 'Pistachio Farm', emoji: '\u{1F95C}', sky: ['#7cc7f2', '#fff3d9'], ground: '#cbb98a', col: '#6fa83a', fact: 'Aegina is famous for its yummy green pistachios.' },
+        { id: 'abeach', name: 'Agia Marina Beach', emoji: '\u{1F3D6}\uFE0F', sky: ['#58b9ee', '#e6f7ff'], ground: '#f1dfa7', col: '#00a6c8', fact: 'A sandy beach with shallow water for splashing.' },
+        { id: 'oldtown', name: 'Aegina Town', emoji: '\u{1F3D8}\uFE0F', sky: ['#7cc7f2', '#fff3d9'], ground: '#e2c9a0', col: '#d98c2b', fact: 'White houses, fish restaurants and little boats.' },
+        { id: 'agiolh', name: 'Windmill Hill', emoji: '\u{1F3A1}', sky: ['#f6a65e', '#ffe0b0'], ground: '#b9d3e8', col: '#e0702d', fact: 'A hill with a view of the sea at sunset.' },
+        { id: 'airport', name: 'Ferry Port', emoji: '\u26F4\uFE0F', col: '#0e7490' },
+      ]
+    );
     const abCars = [
       { name: 'Little Mini', col: '#2a9d8f', out: '#17665d' },
       { name: 'Red Racer', col: '#d62828', out: '#8c1a1a' },
@@ -7377,10 +7411,12 @@
     ];
     const abFoods = [['🥐', 'Croissant'], ['🍳', 'Eggs'], ['🥞', 'Pancakes'], ['☕', 'Coffee'], ['🍊', 'Orange']];
     const abPlace = (id) => abPlaces[ab.i].find((p) => p.id === id);
-    const abCanFly = () => ab.loc === 'airport' && ab.hotelDone && !ab.car;
+    const abCanFly = () => (ab.island ? ab.loc === 'airport' && !(ab.car && ab.rented) : ab.loc === 'airport' && ab.hotelDone && !ab.car);
     const abBags = ['#8e44ad', '#e67e22', '#2c3e50', '#16a085', '#c0392b', '#7f8c8d', '#2980b9'];
     function enterArrivals(i) {
       ab.i = i;
+      ab.island = false;
+      ab.rented = false;
       ab.homeCar = { x: car.x, y: car.y }; // where your own car is parked in the airport car park
       ab.loc = 'airport';
       ab.car = false;
@@ -7498,6 +7534,7 @@
           carColor = c.col;
           carOutline = c.out;
           ab.car = true;
+          ab.rented = true;
           addScore(5);
           openAb('map');
           ab.msg = 'You have the keys! 🔑 Tap a place to drive there. +5';
@@ -7510,16 +7547,18 @@
           return;
         }
         if (pl.id === 'airport') {
-          if (ab.car && hit(p, 80, 330, 240, 46)) {
+          if (ab.car && ab.rented && hit(p, 80, 330, 240, 46)) {
             ab.car = false;
+            ab.rented = false;
             carColor = '#d62828';
             carOutline = '#8c1a1a';
             addScore(10);
             ab.msg = 'Car returned! 🔑 +10';
             blip(784, 1047, 0.2, 0.1);
-          } else if (!ab.car && abCanFly() && hit(p, 80, 330, 240, 46)) {
+          } else if (abCanFly() && hit(p, 80, 330, 240, 46)) {
             abOpen = null;
-            startFlight(ab.i, 'back');
+            if (ab.island) startFerryBack();
+            else startFlight(ab.i, 'back');
           }
           return;
         }
@@ -7685,9 +7724,16 @@
       ctx.fillStyle = '#1b4f8a';
       ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText((ab.hotelDone ? '✅' : '⬜') + ' Find a hotel and stay the night 🏨', 30, 83);
-      ctx.fillText((ab.car ? '⬜ Return your rental car to the airport 🚗' : '✅ No rental car to return'), 30, 103);
-      ctx.fillText(abCanFly() ? '✅ Ready! Go to the airport and fly home ✈️' : '⬜ Then fly home to Dubai ✈️', 30, 123);
+      if (ab.island) {
+        const vis = Object.keys(ab.visited).length;
+        ctx.fillText((vis >= 3 ? '✅' : '⬜') + ' Visit 3 places on the island (' + Math.min(3, vis) + '/3) 🏝️', 30, 83);
+        ctx.fillText(ab.car ? (ab.rented ? '⬜ Return your rental car at the ferry port 🚗' : '🚗 You drove your own car off the ferry') : '🚌 You came on foot: take the bus or rent a car', 30, 103);
+        ctx.fillText('⛴️ When you are ready, take the ferry back to Dubai', 30, 123);
+      } else {
+        ctx.fillText((ab.hotelDone ? '✅' : '⬜') + ' Find a hotel and stay the night 🏨', 30, 83);
+        ctx.fillText((ab.car ? '⬜ Return your rental car to the airport 🚗' : '✅ No rental car to return'), 30, 103);
+        ctx.fillText(abCanFly() ? '✅ Ready! Go to the airport and fly home ✈️' : '⬜ Then fly home to Dubai ✈️', 30, 123);
+      }
       ctx.textAlign = 'center';
       if (ab.loc === 'airport' && !ab.car) {
         roundedRect(20, 140, 180, 44, 22);
@@ -7705,7 +7751,7 @@
       } else {
         ctx.fillStyle = '#4a4f57';
         ctx.font = 'bold 13px sans-serif';
-        ctx.fillText(ab.car ? '🚗 You have a rental car: tap a place to drive there!' : '🚌 Tap a place to take the bus there', 200, 168);
+        ctx.fillText(ab.car ? (ab.rented || !ab.island ? '🚗 You have a rental car: tap a place to drive there!' : '🚗 You have your car: tap a place to drive there!') : '🚌 Tap a place to take the bus there', 200, 168);
       }
       ctx.fillStyle = '#2b5a2b';
       ctx.font = 'bold 12px sans-serif';
@@ -7727,7 +7773,7 @@
         ctx.fillText(pl.name, x + 90, y + 78);
         ctx.font = '11px sans-serif';
         ctx.fillStyle = '#5b6a7a';
-        ctx.fillText(pl.id === ab.loc ? '📍 You are here' : pl.id === 'hotel' ? (ab.hotelDone ? '✅ Stayed' : '🏨 Find it!') : pl.id === 'airport' ? 'Fly home from here' : ab.visited[pl.id] ? '✅ Visited' : 'Tap to go', x + 90, y + 95);
+        ctx.fillText(pl.id === ab.loc ? '📍 You are here' : pl.id === 'hotel' ? (ab.hotelDone ? '✅ Stayed' : '🏨 Find it!') : pl.id === 'airport' ? (ab.island ? 'Ferry home from here' : 'Fly home from here') : ab.visited[pl.id] ? '✅ Visited' : 'Tap to go', x + 90, y + 95);
       });
     }
     function drawAbRental() {
@@ -7806,16 +7852,16 @@
         ctx.fillStyle = '#1b4f8a';
         ctx.font = 'bold 14px sans-serif';
         const need = [];
-        if (!ab.hotelDone) need.push('🏨 stay in a hotel');
-        if (ab.car) need.push('🚗 return the rental car');
-        const tx = abCanFly() ? 'You have done everything! Ready to go home? 🇦🇪' : 'Before you fly home: ' + need.join(' and ');
+        if (!ab.hotelDone && !ab.island) need.push('\u{1F3E8} stay in a hotel');
+        if (ab.car && (ab.rented || !ab.island)) need.push('\u{1F697} return the rental car');
+        const tx = abCanFly() ? (ab.island ? 'Ready to sail back to Dubai? 🇦🇪' : 'You have done everything! Ready to go home? 🇦🇪') : 'Before you go home: ' + need.join(' and ');
         fitText(tx, 360, 14);
         ctx.fillText(tx, 200, 230);
         ctx.fillStyle = '#2b5a2b';
         ctx.font = 'bold 13px sans-serif';
         ctx.fillText(ab.msg, 200, 290);
-        if (ab.car) abBtn('🔑 Return the rental car', '#e08a1e', 330);
-        else abBtn('✈️ Fly home to Dubai', '#2fbf71', 330, abCanFly());
+        if (ab.car && (ab.rented || !ab.island)) abBtn('🔑 Return the rental car', '#e08a1e', 330);
+        else abBtn(ab.island ? '⛴️ Take the ferry back to Dubai' : '✈️ Fly home to Dubai', '#2fbf71', 330, abCanFly());
         abBtn('🗺️ Back to the map', '#1b4f8a', 530);
         return;
       }
@@ -8339,6 +8385,443 @@
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 16px sans-serif';
       ctx.fillText(labels[Math.min(4, step)], 200, 500);
+    }
+
+    // ---------- the ferry: park on the car deck, ride the lift up, sail to an island, drive off and explore ----------
+    let fy = null; // { scene, dest, endAt, back, noCar, ... }
+    let fyMs = 90000; // the trip out takes a minute and a half
+    const fyDests = [
+      { name: 'Palm Jumeirah', idx: 3, flag: 'ae', emoji: '\u{1F334}', line: 'Dubai' },
+      { name: 'Failaka Island', idx: 4, flag: 'kw', emoji: '\u{1F3FA}', line: 'Kuwait' },
+      { name: 'Aegina Island', idx: 5, flag: 'gr', emoji: '\u{1F3DB}\uFE0F', line: 'Greece' },
+    ];
+    const fyMenu = [['\u{1F354}', 'Burger', 2], ['\u{1F35F}', 'Fries', 1], ['\u{1F964}', 'Juice', 1], ['\u{1F366}', 'Ice cream', 1]];
+    function enterFerryDeck(noCar) {
+      liftOpen = false;
+      phase = 'ferry';
+      fy = { scene: 'dest', dest: 0, endAt: 0, back: false, noCar: !!noCar, t: 0, msg: '', toilet: 0, toiletT: 0, bought: 0, birds: 0 };
+      hold = null;
+      blip(900, 900, 0.2, 0.1);
+      say('\u26F4\uFE0F You are on the passenger deck!', 200);
+    }
+    function startFerryBack() {
+      phase = 'ferry';
+      const d = fyDests.findIndex((q) => q.idx === ab.i);
+      fy = { scene: 'hub', dest: Math.max(0, d), endAt: Date.now() + Math.round(fyMs * 0.66), back: true, noCar: !ab.car, t: 0, msg: '', toilet: 0, toiletT: 0, bought: 0, birds: 0, total: Math.round(fyMs * 0.66) };
+      hold = null;
+      say('\u26F4\uFE0F The ferry sails back to Dubai!', 200);
+      [392, 523, 659].forEach((f, j) => blip(f, f, 0.2, 0.08, j * 0.12));
+    }
+    const fyFrac = () => (fy && fy.endAt ? Math.max(0, Math.min(1, 1 - (fy.endAt - Date.now()) / (fy.total || fyMs))) : 0);
+    const fyLeft = () => (fy && fy.endAt ? Math.max(0, Math.ceil((fy.endAt - Date.now()) / 1000)) : 0);
+    const fyCard = (i) => ({ x: 24 + (i % 2) * 182, y: 150 + Math.floor(i / 2) * 140, w: 170, h: 128 });
+    function fyScene(n) {
+      fy.scene = n;
+      fy.t = 0;
+      fy.msg = '';
+      blip(600, 800, 0.1, 0.07);
+    }
+    function updateFerryDeck(step) {
+      if (!fy) return;
+      fy.t += step;
+      if (fy.scene === 'toilet' && fy.toiletT > 0) fy.toiletT -= step;
+      if (fy.endAt && fy.scene !== 'arrive' && fy.scene !== 'dest' && Date.now() >= fy.endAt) {
+        fy.scene = 'arrive';
+        fy.t = 0;
+        [523, 659, 784, 1047].forEach((q, j) => blip(q, q, 0.2, 0.1, j * 0.1));
+        say(fy.back ? '\u2693 Back in Dubai!' : '\u2693 We have arrived at ' + fyDests[fy.dest].name + '!', 220);
+      }
+    }
+    function fyPress(p) {
+      const f = fy;
+      if (f.scene === 'dest') {
+        if (hit(p, 310, 14, 76, 30)) {
+          // back to the car deck
+          fy = null;
+          arriveVia({ type: 'level', val: lotLevel }, 'ferry', null);
+          return;
+        }
+        for (let i = 0; i < 3; i++) {
+          if (hit(p, fyCard(i).x, fyCard(i).y, 170, 128)) {
+            f.dest = i;
+            f.endAt = Date.now() + fyMs;
+            f.total = fyMs;
+            fyScene('hub');
+            say('\u26F4\uFE0F The ferry sails to ' + fyDests[i].name + '!', 220);
+            [392, 523, 659].forEach((q, j) => blip(q, q, 0.2, 0.08, j * 0.12));
+          }
+        }
+      } else if (f.scene === 'hub') {
+        const sc = ['seat', 'cafe', 'toilet', 'deck'];
+        for (let i = 0; i < 4; i++) {
+          if (hit(p, fyCard(i).x, fyCard(i).y, 170, 128)) {
+            fyScene(sc[i]);
+            f.toilet = 0;
+            f.toiletT = 0;
+          }
+        }
+      } else if (f.scene === 'arrive') {
+        if (hit(p, 60, 500, 280, 50)) {
+          if (f.back) leaveFerry();
+          else enterIslandTrip(f.dest, f.noCar);
+        }
+      } else {
+        if (hit(p, 310, 14, 76, 30) && !(f.scene === 'toilet' && f.toilet > 0)) {
+          fyScene('hub');
+          return;
+        }
+        if (f.scene === 'seat') {
+          f.msg = ['Ahh, so comfy! \u{1F60C}', 'Look at the waves! \u{1F30A}', 'Zzz... \u{1F634}', 'The ferry rocks gently...'][Math.floor(Math.random() * 4)];
+          blip(500, 450, 0.1, 0.05);
+        } else if (f.scene === 'cafe') {
+          for (let i = 0; i < 4; i++) {
+            if (hit(p, 24 + (i % 2) * 182, 170 + Math.floor(i / 2) * 130, 170, 118)) {
+              const it = fyMenu[i];
+              if (mallWallet < it[2]) f.msg = 'Not enough coins for the ' + it[1].toLowerCase() + '!';
+              else {
+                mallWallet -= it[2];
+                f.bought++;
+                if (f.bought <= 6) addScore(1);
+                f.msg = 'Yum! ' + it[0] + ' ' + it[1] + '!';
+                blip(500 + i * 90, 700, 0.12, 0.08);
+              }
+            }
+          }
+        } else if (f.scene === 'toilet') {
+          if (hit(p, 80, 470, 240, 46) && f.toiletT <= 0) {
+            f.toilet++;
+            f.toiletT = 50;
+            blip(400, 300, 0.2, 0.06);
+            if (f.toilet >= 5) {
+              fyScene('hub');
+              addScore(2);
+              say('All clean! \u{1F9FC} +2', 120);
+            }
+          }
+        } else if (f.scene === 'deck') {
+          f.msg = 'Squawk! \u{1F426} The seagulls like you.';
+          if (f.birds < 5) {
+            f.birds++;
+            addScore(1);
+          }
+          blip(900, 1100, 0.08, 0.06);
+        }
+      }
+    }
+    // you drive off the ferry and explore the island
+    function enterIslandTrip(d, noCar) {
+      fy = null;
+      const i = fyDests[d].idx;
+      ab.i = i;
+      ab.island = true;
+      ab.rented = false;
+      ab.homeCar = { x: car.x, y: car.y };
+      ab.loc = 'airport';
+      ab.car = !noCar;
+      ab.hotelDone = true;
+      ab.visited = {};
+      ab.bagGot = true;
+      ab.msg = noCar ? 'Take the bus or rent a car!' : 'Drive your car around the island! \u{1F697}';
+      phase = 'abroad';
+      hold = null;
+      addScore(10);
+      openAb('map');
+      ab.msg = noCar ? 'Take the bus or rent a car!' : 'Drive your car around the island! \u{1F697}';
+      say('\u{1F3DD}\uFE0F Welcome to ' + airportCountries[i].name + '! +10', 200);
+      [523, 659, 784].forEach((q, j) => blip(q, q, 0.2, 0.1, j * 0.1));
+    }
+    // back in Dubai: down the lift and walk to your car on the car deck
+    function leaveFerry() {
+      const noCar = fy && fy.noCar;
+      fy = null;
+      ab.island = false;
+      ab.rented = false;
+      carColor = '#d62828';
+      carOutline = '#8c1a1a';
+      leg = 'out';
+      crashing = false;
+      arriving = false;
+      traffic = [];
+      if (taxiMode) {
+        taxiPickup();
+        return;
+      }
+      if (ab.homeCar) {
+        car.x = ab.homeCar.x;
+        car.y = ab.homeCar.y;
+      }
+      dest = ferryDest;
+      lotKind = 'ferry';
+      lotLevel = carLevel;
+      bays = levelBays[lotLevel] || (levelBays[lotLevel] = makeLevel(lotLevel));
+      phase = 'walk';
+      shopped = true;
+      me.x = 200;
+      me.y = 205;
+      me.hurt = 0;
+      leftCar = true;
+      hold = null;
+      lotCars = [
+        { x: 40, y: 307, dir: 1, v: 1.1, colour: '#2a9d8f' },
+        { x: 330, y: 500, dir: -1, v: 1.0, colour: '#e76f51' },
+      ];
+      blip(1200, 1200, 0.25, 0.1);
+      say('\u{1F6D7} Back on the car deck! Walk to your car and drive home. \u{1F697}', 240);
+    }
+    function ftTitle(title, sub, back) {
+      ctx.fillStyle = '#0e7490';
+      ctx.fillRect(0, 0, W, 56);
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText(title, 16, 26);
+      ctx.font = '12px sans-serif';
+      ctx.fillText(sub, 16, 46);
+      if (back) {
+        roundedRect(310, 14, 76, 30, 15);
+        ctx.fillStyle = 'rgba(255,255,255,0.25)';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText(back, 348, 34);
+      }
+      ctx.textAlign = 'center';
+    }
+    function ftBtn(label, colour, y, on) {
+      roundedRect(80, y, 240, 46, 23);
+      ctx.fillStyle = on === false ? '#9aa5b1' : colour || '#2fbf71';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(label, 200, y + 29);
+    }
+    const ftSub = () => {
+      const l = fyLeft();
+      return '\u26F4\uFE0F ' + (fy.back ? 'Back to Dubai' : 'To ' + fyDests[fy.dest].name) + ' \u2022 Arriving in ' + Math.floor(l / 60) + ':' + (l % 60 < 10 ? '0' : '') + (l % 60);
+    };
+    function drawFerryDeck() {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ({ dest: ftDest, hub: ftHub, seat: ftSeat, cafe: ftCafe, toilet: ftToilet, deck: ftDeck, arrive: ftArrive })[fy.scene]();
+      ctx.restore();
+    }
+    function ftDest() {
+      ctx.fillStyle = '#e8f0e4';
+      ctx.fillRect(0, 0, W, H);
+      ftTitle('\u26F4\uFE0F FERRY TO THE ISLANDS', fy.noCar ? 'You came by taxi: no car on this ferry' : 'Your car is parked safely on the car deck', '\u{1F697} Deck');
+      ctx.fillStyle = '#1a2a33';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('Which island do you want to visit?', 200, 100);
+      ctx.font = '12px sans-serif';
+      ctx.fillStyle = '#4a6572';
+      ctx.fillText('The trip takes 1 minute 30 seconds. Then you drive off and explore!', 200, 124);
+      fyDests.forEach((d, i) => {
+        const c = fyCard(i);
+        roundedRect(c.x, c.y, c.w, c.h, 14);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#0e7490';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        drawFlagC(c.x + c.w / 2 - 30, c.y + 12, 60, 40, d.flag);
+        ctx.fillStyle = '#1a2a33';
+        fitText(d.name, c.w - 14, 15);
+        ctx.fillText(d.name, c.x + c.w / 2, c.y + 76);
+        ctx.font = '26px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(d.emoji, c.x + c.w / 2, c.y + 112);
+      });
+    }
+    function ftHub() {
+      const f = fy;
+      ctx.fillStyle = '#e9eef4';
+      ctx.fillRect(0, 0, W, H);
+      ftTitle('\u26F4\uFE0F ON THE FERRY', ftSub(), false);
+      const fr = fyFrac();
+      drawFlagC(24, 70, 36, 24, f.back ? fyDests[f.dest].flag : 'ae');
+      drawFlagC(340, 70, 36, 24, f.back ? 'ae' : fyDests[f.dest].flag);
+      ctx.fillStyle = 'rgba(0,0,0,0.15)';
+      roundedRect(72, 78, 256, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = '#1b7fd1';
+      roundedRect(72, 78, 256 * fr, 8, 4);
+      ctx.fill();
+      ctx.font = '20px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('\u26F4\uFE0F', 72 + 256 * fr, 96);
+      ctx.fillStyle = '#3a3a3a';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('What do you want to do?', 200, 134);
+      [['\u{1FA91}', 'Sit down'], ['\u{1F354}', 'Eat'], ['\u{1F6BB}', 'Use the toilet'], ['\u{1F30A}', 'Sit on the deck']].forEach(([e, t], i) => {
+        const c = fyCard(i);
+        roundedRect(c.x, c.y, c.w, c.h, 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#0e7490';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = '46px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(e, c.x + c.w / 2, c.y + 70);
+        ctx.fillStyle = '#0e7490';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(t, c.x + c.w / 2, c.y + 106);
+      });
+      ctx.fillStyle = '#6b727b';
+      ctx.font = '12px sans-serif';
+      ctx.fillText(f.back ? 'Your car is waiting for you on the car deck' : f.noCar ? 'No car on board: you can take the bus on the island' : 'Your car is waiting for you on the car deck', 200, 450);
+    }
+    function ftSeat() {
+      const f = fy;
+      ctx.fillStyle = '#d9d2c0';
+      ctx.fillRect(0, 0, W, H);
+      ftTitle('\u{1FA91} YOUR SEAT', ftSub(), '\u2B05 Back');
+      ctx.fillStyle = '#6fb7e8';
+      ctx.fillRect(40, 80, 320, 150);
+      ctx.fillStyle = '#2b8fc4';
+      ctx.fillRect(40, 170, 320, 60);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      for (let k = 0; k < 6; k++) ctx.fillRect(((k * 70 - frameCount) % 340 + 340) % 340 + 30, 185 + (k % 3) * 14, 30, 3);
+      ctx.strokeStyle = '#8c8573';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(40, 80, 320, 150);
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+        roundedRect(50 + c * 110, 290 + r * 100, 90, 80, 14);
+        ctx.fillStyle = '#c0485c';
+        ctx.fill();
+      }
+      ctx.font = '48px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('\u{1F9D2}', 95, 320 + Math.sin(frameCount / 20) * 3);
+      ctx.fillStyle = '#4a3a2a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(f.msg || 'You are sitting down. Tap to relax \u{1F60C}', 200, 270);
+    }
+    function ftCafe() {
+      const f = fy;
+      ctx.fillStyle = '#f5ead2';
+      ctx.fillRect(0, 0, W, H);
+      ftTitle('\u{1F354} FERRY CAFE', ftSub(), '\u2B05 Back');
+      ctx.fillStyle = '#1a2a33';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('What would you like? (you have ' + mallWallet + ' coins)', 200, 100);
+      fyMenu.forEach(([e, n, price], i) => {
+        const x = 24 + (i % 2) * 182;
+        const y = 170 + Math.floor(i / 2) * 130;
+        roundedRect(x, y, 170, 118, 16);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#c9783a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = '44px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(e, x + 85, y + 60);
+        ctx.fillStyle = '#5a3a1a';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(n + '  ' + price + ' coin' + (price > 1 ? 's' : ''), x + 85, y + 100);
+      });
+      ctx.fillStyle = '#5a3a1a';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(f.msg || 'Tap food to eat it!', 200, 450);
+    }
+    function ftToilet() {
+      const f = fy;
+      const step = f.toilet;
+      ctx.fillStyle = '#e9eef2';
+      ctx.fillRect(0, 0, W, H);
+      ftTitle('\u{1F6BB} FERRY TOILET', ftSub(), step === 0 ? '\u2B05 Back' : false);
+      ctx.fillStyle = '#cfd8e0';
+      ctx.fillRect(40, 90, 320, 330);
+      ctx.font = '90px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('\u{1F6BD}', 200, 300);
+      ctx.font = '40px sans-serif';
+      ctx.fillText(step >= 4 ? '\u{1F9FC}' : '\u{1F6B0}', 90, 180);
+      if (step === 3 && f.toiletT > 0) for (let k = 0; k < 4; k++) ctx.fillText('\u{1F300}', 200 + Math.sin(frameCount / 4 + k) * 30, 260 + k * 8);
+      if (step === 4) {
+        ctx.font = '30px sans-serif';
+        for (let k = 0; k < 5; k++) ctx.fillText('\u{1FAE7}', 70 + k * 22, 150 - ((frameCount + k * 12) % 40));
+      }
+      const texts = ['Tap to go in and lock the door', 'Sit down and use the toilet', 'Press the button to flush', 'Wash your hands with soap', 'Dry your hands and go back'];
+      ctx.fillStyle = '#0e7490';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(texts[Math.min(4, step)], 200, 445);
+      ftBtn(['\u{1F6AA} Go in', '\u{1F6BD} Use the toilet', '\u{1F300} Flush', '\u{1F9FC} Wash your hands', '\u2705 Dry and go back'][Math.min(4, step)], '#2fbf71', 470, f.toiletT <= 0);
+    }
+    function ftDeck() {
+      const f = fy;
+      const fr = fyFrac();
+      ctx.fillStyle = '#9fd3ee';
+      ctx.fillRect(0, 0, W, 300);
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.arc(320, 120, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2b8fc4';
+      ctx.fillRect(0, 230, W, 140);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 2;
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) {
+        const x = ((c * 80 - frameCount * (1 + r * 0.3)) % 480 + 480) % 480 - 40;
+        ctx.beginPath();
+        ctx.arc(x, 250 + r * 30, 10, Math.PI * 0.15, Math.PI * 0.85);
+        ctx.stroke();
+      }
+      if (fr > 0.8 || fr < 0.1) {
+        ctx.font = '60px sans-serif';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(f.back ? (fr > 0.8 ? '\u{1F3D9}\uFE0F' : fyDests[f.dest].emoji) : fr > 0.8 ? fyDests[f.dest].emoji : '\u{1F3D9}\uFE0F', 300, 240);
+      }
+      ctx.fillStyle = '#a8793f';
+      ctx.fillRect(0, 370, W, 230);
+      ctx.fillStyle = '#6b4a22';
+      ctx.fillRect(0, 366, W, 10);
+      roundedRect(100, 410, 200, 36, 10);
+      ctx.fillStyle = '#8a5f2c';
+      ctx.fill();
+      ctx.font = '44px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('\u{1F9D2}', 200, 412);
+      for (let k = 0; k < 3; k++) {
+        ctx.font = '30px sans-serif';
+        ctx.fillText('\u{1F426}', ((frameCount * (1.4 + k * 0.5) + k * 150) % 480) - 40, 120 + k * 40 + Math.sin(frameCount / 10 + k) * 10);
+      }
+      ftTitle('\u{1F30A} THE DECK', ftSub(), '\u2B05 Back');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(f.msg || 'Sit on the deck and enjoy the sea breeze! Tap the gulls', 200, 500);
+    }
+    function ftArrive() {
+      const f = fy;
+      const d = fyDests[f.dest];
+      const sky = ctx.createLinearGradient(0, 0, 0, 400);
+      sky.addColorStop(0, '#6fc0f0');
+      sky.addColorStop(1, '#e9f6ff');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, 400);
+      ctx.fillStyle = '#2b8fc4';
+      ctx.fillRect(0, 300, W, 100);
+      ctx.fillStyle = '#9aa5b1';
+      ctx.fillRect(0, 400, W, 200);
+      ftTitle(f.back ? '\u2693 DUBAI FERRY DOCK' : '\u2693 ' + d.name.toUpperCase(), 'The ferry has arrived!', false);
+      drawFlagC(330, 12, 44, 30, f.back ? 'ae' : d.flag);
+      ctx.font = '110px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(f.back ? '\u{1F3D9}\uFE0F' : d.emoji, 200, 250 + Math.sin(frameCount / 40) * 3);
+      ctx.font = '40px sans-serif';
+      ctx.fillText('\u26F4\uFE0F', 200, 360);
+      ctx.fillStyle = '#1a2a33';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(f.back ? 'Take the lift down to the car deck' : f.noCar ? 'Walk off the ferry and explore!' : 'Take the lift down to your car and drive off!', 200, 450);
+      roundedRect(60, 500, 280, 50, 25);
+      ctx.fillStyle = '#2fbf71';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(f.back ? '\u{1F6D7} Lift down to your car' : f.noCar ? '\u{1F6B6} Walk off the ferry' : '\u{1F697} Drive off the ferry', 200, 531);
     }
 
     function startSleep() {
@@ -9029,7 +9512,7 @@
     let liftRide = null;
     let departing = false;
     let mallActive = false;
-    const carParkTop = (kind) => (kind === 'home' ? 12 : kind === 'mosque' ? (dest.indoor ? 5 : 1) : 10);
+    const carParkTop = (kind) => (kind === 'home' ? 12 : kind === 'mosque' ? (dest.indoor ? 5 : 1) : kind === 'ferry' ? 2 : 10);
     const lvlName = (kind, l) => (l === carParkTop(kind) ? 'Level ' + l + ' (outdoor)' : 'Level ' + l);
     const floorLabel = ['G', '1', '2', '3'];
 
@@ -9046,6 +9529,10 @@
           const i = l - 1;
           b.push({ label: 'P' + l, type: 'level', val: l, x: 20 + ((i % 5) + 0.5) * 72, y: 278 + Math.floor(i / 5) * 66, r: 24, roof: l === top });
         }
+      } else if (kind === 'ferry') {
+        b.push({ label: '\u26F4\uFE0F Passenger deck', type: 'ferrydeck', val: 0, x: 200, y: 166, r: 26, big: true });
+        const top = carParkTop(kind);
+        for (let l = 1; l <= top; l++) b.push({ label: 'D' + l, type: 'level', val: l, x: 140 + (l - 1) * 120, y: 292, r: 26 });
       } else if (kind === 'mosque') {
         b.push({ label: '\u{1F54C} The mosque', type: 'mosque', val: 0, x: 200, y: 166, r: 26, big: true });
         const top = carParkTop(kind);
@@ -9109,6 +9596,10 @@
         return;
       }
       closeLift();
+      if (b.type === 'ferrydeck') {
+        enterFerryDeck(false);
+        return;
+      }
       if (b.type === 'mosque') {
         enterMosque();
         return;
@@ -9153,7 +9644,7 @@
         if (fromMall) mallShop = -1;
         if (!(kind === 'home' && from && from.type === 'flat')) shopped = true;
         phase = 'walk';
-        lotKind = kind === 'home' ? 'home' : kind === 'mosque' ? 'mosque' : 'mall';
+        lotKind = kind === 'home' ? 'home' : kind === 'mosque' ? 'mosque' : kind === 'ferry' ? 'ferry' : 'mall';
         if (kind === 'home' && from && from.type === 'flat') departing = true;
         if (kind === 'home' && from && from.type === 'ground') {
           shopped = false;
@@ -9212,8 +9703,8 @@
         ctx.fillText('THE MOSQUE', 40, 130);
         ctx.fillText('CAR PARK (5 INDOOR LEVELS)', 40, 262);
       } else {
-        ctx.fillText('YOUR FLAT', 40, 130);
-        ctx.fillText('CAR PARK UNDER YOUR BUILDING', 40, 246);
+        ctx.fillText(liftKind === 'ferry' ? 'THE FERRY' : 'YOUR FLAT', 40, 130);
+        ctx.fillText(liftKind === 'ferry' ? 'THE CAR DECKS' : 'CAR PARK UNDER YOUR BUILDING', 40, 246);
       }
       liftButtons.forEach((b) => {
         if (b.big) {
@@ -9929,6 +10420,10 @@ const PLANE_DOC = "\u003c!doctype html>\u003chtml lang=\"en\">\u003chead>\u003cm
       if (wasIdle) return;
       const p = pointerPt(clientX, clientY);
       if (liftRide) return;
+      if (phase === 'ferry' && fy) {
+        fyPress(p);
+        return;
+      }
       if (liftOpen) {
         liftPress(p);
         return;
@@ -10332,6 +10827,7 @@ const PLANE_DOC = "\u003c!doctype html>\u003chtml lang=\"en\">\u003chead>\u003cm
       else if (phase === 'taxi') updateTaxi(step);
       else if (phase === 'taxistop') updateTaxiStop(step);
       else if (phase === 'flight') updateFlight(step);
+      else if (phase === 'ferry') updateFerryDeck(step);
       else if (phase === 'holiday') updateHoliday(step);
       else if (phase === 'ground') groundT += step;
       else {
@@ -10867,7 +11363,7 @@ const PLANE_DOC = "\u003c!doctype html>\u003chtml lang=\"en\">\u003chead>\u003cm
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'center';
         const target = up ? lotLevel + 1 : lotLevel - 1;
-        ctx.fillText((up ? '\u2B06 ' : '\u2B07 ') + (target === topLevel() && !indoorMosque() ? 'L' + target + ' Outdoor' : 'Level ' + target), x0 + 38, 483);
+        ctx.fillText((up ? '\u2B06 ' : '\u2B07 ') + (lotKind === 'ferry' ? 'Deck ' + target : target === topLevel() && !indoorMosque() ? 'L' + target + ' Outdoor' : 'Level ' + target), x0 + 38, 483);
       };
       if (lotLevel < topLevel()) ramp(322, true);
       if (lotLevel > 1) ramp(2, false);
@@ -11938,18 +12434,19 @@ function drawOutdoorFront() {
     }
 
     // ---------- at 0 km the road splits into lanes: one for each place you can go ----------
-    const laneCount = 6; // malls, the beach, the metro, a mosque, the airport and (on work days) your office
+    const laneCount = 7; // malls, the beach, the metro, a mosque, the airport and (on work days) your office
     const laneW = (roadRight - roadLeft) / laneCount;
     function pickLanes(second) {
       const prev = second ? laneDests.map((d) => d.name) : [];
       const mallPool = malls.filter((m) => prev.indexOf(m.name) < 0);
       const beachPool = beaches.filter((b) => prev.indexOf(b.name) < 0);
-      const pool = mallPool.sort(() => Math.random() - 0.5).slice(0, laneCount - (second ? 2 : isOfficeDay() ? 5 : 4));
+      const pool = mallPool.sort(() => Math.random() - 0.5).slice(0, laneCount - (second ? 2 : isOfficeDay() ? 6 : 5));
       pool.splice(Math.floor(Math.random() * (pool.length + 1)), 0, beachPool[Math.floor(Math.random() * beachPool.length)]); // the beach is one of the tunnels
       pool.splice(Math.floor(Math.random() * (pool.length + 1)), 0, metroDest); // and so are the metro stations
       if (!second) pool.splice(Math.floor(Math.random() * (pool.length + 1)), 0, mosques[Math.floor(Math.random() * mosques.length)]); // and a mosque
       if (!second) {
         pool.splice(Math.floor(Math.random() * (pool.length + 1)), 0, airportDest); // the airport is always there
+        pool.splice(Math.floor(Math.random() * (pool.length + 1)), 0, ferryDest); // and so is the ferry dock
         if (isOfficeDay()) pool.splice(Math.floor(Math.random() * (pool.length + 1)), 0, officeDest); // and, on a work day, your office
       }
       return pool;
@@ -12156,7 +12653,7 @@ function drawOutdoorFront() {
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.font = '13px sans-serif';
-        ctx.fillText(d.kind === 'beach' ? '\u{1F3D6}️' : d.kind === 'metro' ? '\u{1F687}' : d.kind === 'mosque' ? '\u{1F54C}' : d.kind === 'office' ? '\u{1F3E2}' : d.kind === 'airport' ? '\u2708\uFE0F' : '\u{1F6CD}️', cx, y - 88);
+        ctx.fillText(d.kind === 'beach' ? '\u{1F3D6}️' : d.kind === 'metro' ? '\u{1F687}' : d.kind === 'mosque' ? '\u{1F54C}' : d.kind === 'office' ? '\u{1F3E2}' : d.kind === 'ferry' ? '\u26F4\uFE0F' : d.kind === 'airport' ? '\u2708\uFE0F' : '\u{1F6CD}️', cx, y - 88);
         const words = (d.short || d.name).split(' ');
         const half = Math.ceil(words.length / 2);
         const l1 = words.slice(0, half).join(' ');
@@ -13404,6 +13901,7 @@ function drawOutdoorFront() {
       else if (phase === 'ground') drawGround();
       else if (phase === 'taxistop') drawTaxiStop();
       else if (phase === 'flight') drawFlight();
+      else if (phase === 'ferry' && fy) drawFerryDeck();
       else if (phase === 'holiday') drawHoliday();
       else if (phase === 'abroad') {
         ctx.fillStyle = '#e8f0e4';
@@ -13431,7 +13929,7 @@ function drawOutdoorFront() {
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 14px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText((dest.kind === 'home' ? '\u{1F3E0} ' : dest.kind === 'beach' ? '\u{1F3D6}\uFE0F ' : dest.kind === 'metro' ? '\u{1F687} ' : dest.kind === 'mosque' ? '\u{1F54C} ' : dest.kind === 'office' ? '\u{1F3E2} ' : dest.kind === 'airport' ? '\u2708\uFE0F ' : '\u{1F6CD}\uFE0F ') + dest.name, W / 2, 28);
+        ctx.fillText((dest.kind === 'home' ? '\u{1F3E0} ' : dest.kind === 'beach' ? '\u{1F3D6}\uFE0F ' : dest.kind === 'metro' ? '\u{1F687} ' : dest.kind === 'mosque' ? '\u{1F54C} ' : dest.kind === 'office' ? '\u{1F3E2} ' : dest.kind === 'ferry' ? '\u26F4\uFE0F ' : dest.kind === 'airport' ? '\u2708\uFE0F ' : '\u{1F6CD}\uFE0F ') + dest.name, W / 2, 28);
       }
       if ((phase === 'park' || phase === 'walk') && levelFade <= 0) {
         ctx.fillStyle = 'rgba(31, 95, 168, 0.85)';
