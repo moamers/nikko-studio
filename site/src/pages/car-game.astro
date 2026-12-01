@@ -4000,7 +4000,7 @@
             if (talk && talk.stage === 'ask') {
               talk.heard = (talk.heard + ' ' + e.text).trim();
               talk.partial = '';
-              talkHeard(talk.heard);
+              talk.msg = '';
             }
           });
           d.onState((e) => {
@@ -4034,15 +4034,36 @@
       }
       return -1;
     }
-    function talkHeard(text) {
-      if (!talk || talk.stage !== 'ask') return;
+    // you press "stop talking": the last words arrive, then the person answers what you said
+    function finishTalking() {
+      if (!talk || talk.stage !== 'ask' || talk.finishing) return;
+      talk.finishing = true;
+      const go = () => {
+        if (!talk || talk.stage !== 'ask') return;
+        talk.finishing = false;
+        const text = (talk.heard + ' ' + talk.partial).trim();
+        talk.partial = '';
+        handleSpoken(text);
+      };
+      try {
+        if (dict && dict.active()) {
+          dict.stop().then(go, go);
+          return;
+        }
+      } catch (e) {}
+      go();
+    }
+    function handleSpoken(text) {
+      if (!text) {
+        talk.msg = 'I did not hear anything. Tap the microphone and talk!';
+        return;
+      }
       const i = matchOption(text, talk.options);
-      if (i >= 0 || (talk.free && (text || '').trim().length > 1)) {
-        try {
-          if (dict && dict.active()) dict.stop().catch(() => {});
-        } catch (e) {}
-        chooseOption(i, text);
-      } else talk.msg = 'I did not catch that. Say it again, or tap an answer.';
+      if (i >= 0 || (talk.free && text.length > 1)) chooseOption(i, text);
+      else {
+        talk.msg = 'Hmm, I did not understand "' + text.slice(0, 22) + '". Try again!';
+        talk.heard = '';
+      }
     }
     function chooseOption(i, heard) {
       const r = talk.onAnswer(i, heard) || {};
@@ -4062,19 +4083,26 @@
         if (p.x > 110 && p.x < 290 && p.y > 440 && p.y < 486) talkNext();
         return;
       }
-      if (dict && Math.hypot(p.x - 200, p.y - 330) < 42) {
-        try {
-          if (dict.active()) dict.stop().catch(() => {});
-          else {
+      if (dict) {
+        const mic = Math.hypot(p.x - 200, p.y - 290) < 46;
+        const stopBtn = p.x > 90 && p.x < 310 && p.y > 372 && p.y < 416 && (listening || talk.heard);
+        if (stopBtn || (mic && listening)) {
+          finishTalking();
+          return;
+        }
+        if (mic) {
+          try {
             talk.msg = '';
+            talk.heard = '';
+            talk.partial = '';
             dict.start().catch((err) => {
               if (talk) talk.msg = err && err.code === 'not_granted' ? 'The microphone is off. Tap an answer instead.' : 'I could not listen. Tap an answer instead.';
             });
+          } catch (e) {
+            talk.msg = 'I could not listen. Tap an answer instead.';
           }
-        } catch (e) {
-          talk.msg = 'I could not listen. Tap an answer instead.';
+          return;
         }
-        return;
       }
       for (let i = 0; i < talk.options.length; i++) {
         const c = talkOptCell(i);
@@ -4082,12 +4110,13 @@
           try {
             if (dict && dict.active()) dict.stop().catch(() => {});
           } catch (e) {}
+          talk.partial = '';
           chooseOption(i, '');
           return;
         }
       }
     }
-    const talkOptCell = (i) => ({ x: 36 + (i % 2) * 170, y: 416 + Math.floor(i / 2) * 48, w: 158, h: 40 });
+    const talkOptCell = (i) => (dict ? { x: 36 + (i % 2) * 170, y: 452 + Math.floor(i / 2) * 36, w: 158, h: 30 } : { x: 36 + (i % 2) * 170, y: 416 + Math.floor(i / 2) * 48, w: 158, h: 40 });
     function drawTalkPanel() {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
       ctx.fillRect(0, 0, W, H);
@@ -4136,29 +4165,47 @@
         ctx.fillText('Continue ▶', 200, 469);
         return;
       }
-      // the microphone and the tap answers
+      // the microphone: talk, then press stop talking
       if (dict) {
         const pulse = listening ? 4 + Math.sin(frameCount / 5) * 4 : 0;
         ctx.beginPath();
-        ctx.arc(200, 330, 36 + pulse, 0, Math.PI * 2);
+        ctx.arc(200, 290, 32 + pulse, 0, Math.PI * 2);
         ctx.fillStyle = listening ? '#e63946' : '#2fa4d8';
         ctx.fill();
-        ctx.font = '32px sans-serif';
+        ctx.font = '30px sans-serif';
         ctx.fillStyle = '#000000';
-        ctx.fillText('\u{1F3A4}', 200, 342);
+        ctx.fillText('\u{1F3A4}', 200, 301);
         ctx.fillStyle = '#2b2230';
         ctx.font = 'bold 13px sans-serif';
-        ctx.fillText(listening ? 'Listening... say your answer!' : 'Tap the microphone and talk', 200, 386);
+        ctx.fillText(listening ? 'Listening... talk now!' : 'Tap the microphone and talk', 200, 340);
+        const say2 = (talk.heard + ' ' + talk.partial).trim();
+        if (say2 || talk.msg) {
+          ctx.fillStyle = talk.msg ? '#d62828' : '#6b727b';
+          ctx.font = 'italic 13px sans-serif';
+          const t = talk.msg || 'I heard: ' + say2.slice(-36);
+          fitText(t, 330, 13, 'italic');
+          ctx.fillText(t, 200, 360);
+        }
+        if (listening || talk.heard) {
+          roundedRect(90, 372, 220, 44, 22);
+          ctx.fillStyle = listening ? '#e08a1e' : '#2fbf71';
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 16px sans-serif';
+          ctx.fillText(listening ? '\u270B Stop talking now' : '\u2705 Send what I said', 200, 400);
+        }
+        ctx.fillStyle = '#6b727b';
+        ctx.font = '12px sans-serif';
+        ctx.fillText('or tap an answer:', 200, 444);
       } else {
         ctx.fillStyle = '#6b727b';
         ctx.font = 'bold 13px sans-serif';
         ctx.fillText('Tap your answer', 200, 330);
-      }
-      const say2 = talk.partial || talk.heard;
-      if (say2 || talk.msg) {
-        ctx.fillStyle = talk.msg ? '#d62828' : '#6b727b';
-        ctx.font = 'italic 13px sans-serif';
-        ctx.fillText(talk.msg || 'I heard: ' + say2.slice(0, 38), 200, 404);
+        if (talk.msg) {
+          ctx.fillStyle = '#d62828';
+          ctx.font = 'italic 13px sans-serif';
+          ctx.fillText(talk.msg, 200, 404);
+        }
       }
       talk.options.forEach((o, i) => {
         const c = talkOptCell(i);
@@ -4169,8 +4216,8 @@
         ctx.lineWidth = 2.5;
         ctx.stroke();
         ctx.fillStyle = '#22272d';
-        fitText(o.label, c.w - 14, 14);
-        ctx.fillText(o.label, c.x + c.w / 2, c.y + 26);
+        fitText(o.label, c.w - 14, dict ? 12 : 14);
+        ctx.fillText(o.label, c.x + c.w / 2, c.y + (dict ? 20 : 26));
       });
     }
 
